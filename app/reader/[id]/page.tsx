@@ -69,7 +69,7 @@ export default function ReaderPage({
 
   if (loading) {
     return (
-      <div className="flex min-h-full items-center justify-center px-4 py-12">
+      <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
         <p className="text-lg text-[#57534e]">Loading...</p>
       </div>
     );
@@ -77,7 +77,7 @@ export default function ReaderPage({
 
   if (!book) {
     return (
-      <div className="flex min-h-full items-center justify-center px-4 py-12">
+      <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
         <p className="text-lg text-[#57534e]">Book not found</p>
       </div>
     );

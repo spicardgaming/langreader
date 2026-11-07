@@ -250,7 +250,7 @@ setUploadMessage('Book uploaded and formatted successfully');
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
+            <div className="flex min-h-[60vh] items-center justify-center py-12">
         <p className="text-[#57534e]">Loading...</p>
       </div>
     );

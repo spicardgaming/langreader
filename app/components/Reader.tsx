@@ -82,6 +82,8 @@ const POPUP_VIEWPORT_MARGIN = 8;
 const POPUP_MAX_HEIGHT_VH = 70;
 const PARAGRAPH_FETCH_TIMEOUT_MS = 30_000;
 const PARAGRAPH_LOAD_ERROR = "Loading error. Please try again";
+const TRANSLATE_ERROR =
+  "Couldn't translate this. Please try again. If it keeps happening, check that the book's language is set correctly.";
 const PARAGRAPH_TRANSLATIONS_STORAGE_KEY = "paragraph_translations";
 const PARAGRAPH_CACHE_KEY_LENGTH = 50;
 
@@ -607,7 +609,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
           | (WordTranslateResult & { error?: string })
           | (PhraseTranslateResult & { error?: string });
         if (!res.ok) {
-          throw new Error(payload.error ?? "Ошибка перевода");
+          console.error("Translate request failed:", payload);
+          throw new Error(TRANSLATE_ERROR);
         }
         return payload;
       })
@@ -626,13 +629,14 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
         );
       })
       .catch((err: Error) => {
+        console.error("Translate error:", err);
         if (fetchId !== fetchIdRef.current) return;
         setPopup((prev) =>
           prev?.text === text
             ? {
                 ...prev,
                 loading: false,
-                error: err.message || "Не удалось загрузить перевод",
+                error: TRANSLATE_ERROR,
               }
             : prev,
         );
@@ -702,7 +706,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
           };
 
           if (!res.ok) {
-            throw new Error(payload.error ?? PARAGRAPH_LOAD_ERROR);
+            console.error("Paragraph translate request failed:", payload);
+            throw new Error(PARAGRAPH_LOAD_ERROR);
           }
 
           const translation = payload.paragraphTranslation;
@@ -729,12 +734,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
         } catch (err) {
           if (paragraphFetchIdRef.current[index] !== fetchId) return;
 
-          const message =
-            err instanceof DOMException && err.name === "AbortError"
-              ? PARAGRAPH_LOAD_ERROR
-              : err instanceof Error
-                ? err.message || PARAGRAPH_LOAD_ERROR
-                : PARAGRAPH_LOAD_ERROR;
+          console.error("Paragraph translate error:", err);
+          const message = PARAGRAPH_LOAD_ERROR;
 
           setParagraphStates((prev) => {
             if (!prev[index]?.open) {

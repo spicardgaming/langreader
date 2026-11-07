@@ -80,7 +80,7 @@ export default function UserBookReaderPage() {
   if (loading) {
     return (
       <div
-        className="flex min-h-full items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
+        className="flex min-h-[70vh] items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
         style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
       >
         <p className="text-lg text-[#57534e]">Loading...</p>
@@ -91,7 +91,7 @@ export default function UserBookReaderPage() {
   if (!book) {
     return (
       <div
-        className="flex min-h-full items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
+        className="flex min-h-[70vh] items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
         style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
       >
         <p className="text-lg text-[#57534e]">Book not found</p>
@@ -102,7 +102,7 @@ export default function UserBookReaderPage() {
   if (book.status === "pending" || book.status === "processing" || book.status === "extracting") {
     return (
       <div
-        className="flex min-h-full items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
+        className="flex min-h-[70vh] items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
         style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
       >
         <p className="text-lg text-[#57534e]">
@@ -116,7 +116,7 @@ export default function UserBookReaderPage() {
  if (!textToRead) {
     return (
       <div
-        className="flex min-h-full items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
+        className="flex min-h-[70vh] items-center justify-center bg-[#f7f5f0] px-4 py-12 text-[#2c2c2c]"
         style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
       >
         <p className="text-lg text-[#57534e]">Book content not available</p>

@@ -14,6 +14,7 @@ type Book = {
   created_at: string;
   progress: number;
   source_path?: string | null;
+    original_text?: string | null;
 };
 
 function ChevronIcon({ up }: { up: boolean }) {
@@ -133,7 +134,7 @@ export default function AccountPage() {
 
     if (!userId) return;
     
-    setBooksLoading(true);
+    
     const { data: booksData, error: booksError } = await supabase
       .from("books")
       .select("*")
@@ -179,21 +180,6 @@ export default function AccountPage() {
 
   const handleRetry = async (bookId: string) => {
     await handleCreateRetelling(bookId);
-  };
-
-  const handleRetryFormat = async (bookId: string) => {
-    if (!userId) return;
-    await supabase
-      .from('books')
-      .update({ status: 'processing', progress: 0 })
-      .eq('id', bookId)
-      .eq('user_id', userId);
-    setBooks(prevBooks =>
-      prevBooks.map(book =>
-        book.id === bookId ? { ...book, status: 'processing' as const, progress: 0 } : book
-      )
-    );
-    callProcessingApi('format', bookId);
   };
 
   const handleRetryExtraction = async (bookId: string) => {
@@ -571,7 +557,7 @@ const handleReadOriginal = async (bookId: string) => {
   if (loading) {
 
     return (
-      <div className="flex items-center justify-center py-12">
+            <div className="flex min-h-[60vh] items-center justify-center py-12">
         <p className="text-[#57534e]">Loading...</p>
       </div>
     );
@@ -844,18 +830,21 @@ const handleReadOriginal = async (bookId: string) => {
                           Read
                         </a>
                       )}
-                      {book.status === 'error' && (
-  <div className="flex flex-col gap-1">
-    <span className="text-xs font-medium text-[#dc2626]">Error</span>
-    {book.source_path ? (
-      <button onClick={() => handleRetryExtraction(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry extraction</button>
-    ) : book.type === 'original' ? (
-      <button onClick={() => handleRetryFormat(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry formatting</button>
-    ) : (
-      <button onClick={() => handleRetry(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry</button>
-    )}
-  </div>
-)}
+                       {book.status === 'error' && (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs font-medium text-[#dc2626]">Error</span>
+                          {book.source_path && !book.original_text ? (
+                            <button onClick={() => handleRetryExtraction(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry extraction</button>
+                          ) : book.type === 'original' ? (
+                            <>
+                              <button onClick={() => handleReadOriginal(book.id)} className="rounded bg-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Read original</button>
+                              <button onClick={() => handleCreateRetelling(book.id)} className="rounded border border-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-[#2c2c2c] transition-opacity hover:opacity-70 w-full">Create retelling</button>
+                            </>
+                          ) : (
+                            <button onClick={() => handleRetry(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry</button>
+                          )}
+                        </div>
+                      )}
                       <button onClick={() => handleDeleteBook(book.id, book.title)} className="cursor-pointer text-[10px] text-[#dc2626] hover:text-[#b91c1c] hover:underline transition-colors text-left mt-1">Delete</button>
                     </div>
                     </div>

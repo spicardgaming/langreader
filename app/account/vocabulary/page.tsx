@@ -465,12 +465,13 @@ export default function VocabularyPage() {
   };
 
   return (
-    <div className="vocab-page">
+        <>
       <AccountTabs />
 
+      <div className="vocab-page">
       <header className="vocab-header">
         <div>
-          <h1>My vocabulary</h1>
+          <h2>My vocabulary</h2>
           <p>Words and phrases saved while reading.</p>
         </div>
         <div className="vocab-header-actions">
@@ -505,7 +506,7 @@ export default function VocabularyPage() {
       )}
 
       {loading ? (
-        <div className="vocab-card vocab-empty">Loading...</div>
+                <div className="vocab-card vocab-empty" style={{ minHeight: 420 }}>Loading...</div>
       ) : (
         <div className="vocab-layout">
           <aside className="vocab-sidebar">
@@ -866,6 +867,7 @@ export default function VocabularyPage() {
           </button>
         </div>
       )}
-    </div>
+          </div>
+    </>
   );
 }

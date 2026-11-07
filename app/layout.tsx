@@ -28,7 +28,11 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col overflow-x-hidden bg-[#fafaf9] text-[#2c2c2c]">
+      {/* suppressHydrationWarning: browser extensions (e.g. Grammarly) add attributes to <body> before hydration */}
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col overflow-x-hidden bg-[#fafaf9] text-[#2c2c2c]"
+      >
         <SiteShell>{children}</SiteShell>
       </body>
     </html>

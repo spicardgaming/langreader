@@ -49,8 +49,16 @@ type ParagraphTranslateResponse = {
 function extractJsonText(text: string): string {
   const trimmed = text.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
-  return fenced ? fenced[1].trim() : trimmed;
+  if (fenced) return fenced[1].trim();
+  // The model sometimes adds commentary around the JSON: take the outermost {...}.
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  return start !== -1 && end > start ? trimmed.slice(start, end + 1) : trimmed;
 }
+
+// Short, user-facing text for any failure caused by the AI service.
+// Technical details go to the server log, not to the reader.
+const FRIENDLY_ERROR = "Couldn't translate this. Please try again.";
 
 function isValidVerbForms(value: unknown): value is VerbForms {
   if (typeof value !== "object" || value === null) return false;
@@ -289,8 +297,9 @@ Example format:
 
   if (!anthropicResponse.ok) {
     const details = await anthropicResponse.text();
+    console.error("Anthropic API request failed:", anthropicResponse.status, details.slice(0, 500));
     return NextResponse.json(
-      { error: "Anthropic API request failed", details },
+      { error: FRIENDLY_ERROR, code: "AI_REQUEST_FAILED" },
       { status: anthropicResponse.status },
     );
   }
@@ -302,8 +311,9 @@ Example format:
   const textBlock = data.content?.find((block) => block.type === "text");
   const text = textBlock?.text;
   if (!text) {
+    console.error("Empty response from Anthropic API");
     return NextResponse.json(
-      { error: "Empty response from Anthropic API" },
+      { error: FRIENDLY_ERROR, code: "EMPTY_RESPONSE" },
       { status: 502 },
     );
   }
@@ -316,8 +326,9 @@ Example format:
         : parseWordJsonFromText(text, includeExamples, includeVerbForms);
     return NextResponse.json(result);
   } catch {
+    console.error("Failed to parse model response:", text.slice(0, 500));
     return NextResponse.json(
-      { error: "Failed to parse model response", raw: text },
+      { error: FRIENDLY_ERROR, code: "PARSE_FAILED" },
       { status: 502 },
     );
   }

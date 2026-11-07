@@ -129,19 +129,16 @@ export default function ProfilePage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <p className="text-[#57534e]">Loading...</p>
-      </div>
-    );
-  }
-
   return (
     <>
-      <h1 className="mb-6 text-2xl font-semibold text-[#1a1a1a]">My account</h1>
       <AccountTabs />
 
+      {loading ? (
+        // Placeholder keeps the card height so the page does not jump
+        <div className="mb-8 flex min-h-[98px] items-center justify-center rounded-lg border border-[#e7e5e4] bg-white p-6">
+          <p className="text-sm text-[#78716c]">Loading...</p>
+        </div>
+      ) : (
       <div className="mb-8 flex flex-col gap-4 rounded-lg border border-[#e7e5e4] bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-[#78716c]">Email:</p>
@@ -188,6 +185,7 @@ export default function ProfilePage() {
           )}
         </div>
       </div>
+      )}
     </>
   );
 }

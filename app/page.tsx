@@ -462,7 +462,7 @@ export default function LandingPreview() {
             <LibraryLanguageSelect value={learningLanguage} onChange={setLearningLanguage} />
           </div>
 
-          {libraryLoading ? (
+                    {libraryLoading && libraryBooks.length === 0 ? (
             <p style={{ marginTop: 40, color: "#7a827e" }}>Loading...</p>
           ) : libraryBooks.length === 0 ? (
             <div style={{ marginTop: 40, textAlign: "center", padding: "50px 0" }}>
@@ -472,7 +472,14 @@ export default function LandingPreview() {
               <Link href="/account" className="button pale">Upload your own text</Link>
             </div>
           ) : (
-            <div className="books-grid" style={{ marginTop: 40 }}>
+                        <div
+              className="books-grid"
+              style={{
+                marginTop: 40,
+                opacity: libraryLoading ? 0.5 : 1,
+                pointerEvents: libraryLoading ? "none" : "auto",
+              }}
+            >
               {libraryBooks.map((book, i) => {
                 const bg = COVER_TONES[i % COVER_TONES.length];
                 const textColor = getReadableTextColor(bg);
