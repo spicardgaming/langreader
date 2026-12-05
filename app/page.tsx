@@ -200,8 +200,8 @@ export default function LandingPreview() {
       <div className="sticky-header-bar">
         <header className="site-header">
           <div className="brand">
-            <span className="brand-mark">b</span>
-            balaka
+          <img src="/logo-mark.png" alt="" className="brand-mark" width={34} height={34} />
+            Balaka
           </div>
           <nav>
             <a href="#how-it-works">How it works</a>
@@ -238,7 +238,7 @@ export default function LandingPreview() {
             Balaka adapts texts and books for comfortable reading, explains unfamiliar words, and saves useful vocabulary.
           </p>
           <div className="button-row">
-            <Link href="/auth" className="button">Start reading for free</Link>
+            <a href="#library" className="button">Start reading for free</a>
             <a href="#how-it-works" className="text-link">See how it works<span>→</span></a>
           </div>
           <p className="microcopy">No credit card required · Free plan available</p>

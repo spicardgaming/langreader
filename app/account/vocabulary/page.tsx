@@ -231,6 +231,52 @@ export default function VocabularyPage() {
     }
   };
 
+  // ---- Delete a collection (its cards stay in the vocabulary) ----
+
+  const handleDeleteCollection = async () => {
+    if (!userId) return;
+    const collection = collections.find((c) => c.id === activeCollectionState);
+    if (!collection) return;
+
+    const confirmed = window.confirm(
+      `Delete the collection "${collection.name}"? Its cards will stay in your vocabulary.`
+    );
+    if (!confirmed) return;
+
+    // Remove the links first, so this works whether or not the database cascades
+    const { error: linksError } = await supabase
+      .from("card_collections")
+      .delete()
+      .eq("collection_id", collection.id);
+
+    if (linksError) {
+      window.alert("Something went wrong. Please try again.");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("collections")
+      .delete()
+      .eq("id", collection.id)
+      .eq("user_id", userId);
+
+    if (error) {
+      window.alert("Something went wrong. Please try again.");
+      return;
+    }
+
+    setCollections((prev) => prev.filter((c) => c.id !== collection.id));
+    setCardCollectionIds((prev) => {
+      const next: Record<string, string[]> = {};
+      Object.entries(prev).forEach(([cardId, ids]) => {
+        const rest = ids.filter((id) => id !== collection.id);
+        if (rest.length > 0) next[cardId] = rest;
+      });
+      return next;
+    });
+    setActiveCollection("all");
+  };
+
   // ---- Actions: Move / Add to collection ----
 
   const applyToSelected = async (targetCollectionId: string, mode: "move" | "add") => {
@@ -557,6 +603,11 @@ export default function VocabularyPage() {
 
             <div className="vocab-list-head">
               <h2>{activeTitle}</h2>
+              {activeCollectionState !== "all" && activeCollectionState !== "none" && (
+                <button className="vocab-btn vocab-btn-ghost" onClick={handleDeleteCollection}>
+                  Delete collection
+                </button>
+              )}
               {activeCollectionState === "all" && (
                 <div className="vocab-type-filter" role="tablist" aria-label="Filter saved vocabulary by type">
                   {(["all", "word", "phrase"] as const).map((t) => (

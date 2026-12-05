@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 const linkClass = "text-[13px] text-[#c7d6cf] hover:text-white transition-colors";
-const HEADING = { fontFamily: "Georgia, 'Times New Roman', serif" };
 
 export default function Footer() {
   return (
@@ -17,13 +16,14 @@ export default function Footer() {
     >
       <div className="mx-auto grid max-w-[1180px] gap-8 sm:grid-cols-[170px_1fr]">
         <div>
-          <div className="flex items-center gap-2 text-lg font-bold" style={HEADING}>
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#ddea9d] text-sm font-bold text-[#173f35]">
-              b
-            </span>
-            balaka
+          <div className="flex items-center gap-2 text-lg font-bold">
+            <img src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
+            Balaka
           </div>
-          <p className="mt-3 max-w-[220px] text-sm leading-relaxed text-[#9eb0a9]" style={HEADING}>
+          <p className="mt-3 text-sm font-medium text-[#c7d6cf]">
+            Foreign Language Reading Assistant
+          </p>
+          <p className="mt-2 max-w-[220px] text-sm leading-relaxed text-[#9eb0a9]">
             Learn a language through stories you actually want to read.
           </p>
         </div>

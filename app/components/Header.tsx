@@ -230,10 +230,11 @@ export default function Header() {
 
   return (
     <header className="mb-12 flex items-center justify-between gap-4 flex-wrap">
-      <Link
+            <Link
         href="/"
-        className="text-xl font-semibold tracking-tight text-[#1a1a1a] no-underline"
+        className="flex items-center gap-2 text-xl font-semibold tracking-tight text-[#1a1a1a] no-underline"
       >
+        <img src="/logo-mark.png" alt="" width={32} height={32} className="h-8 w-8" />
         Balaka
       </Link>
       {!loading && (
