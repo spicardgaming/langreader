@@ -75,6 +75,7 @@ type ReaderProps = {
   paragraphs: string[];
   bookLanguage: string;
   bookId: string;
+  startIndex?: number;
 };
 
 const POPUP_GAP = 8;
@@ -352,7 +353,7 @@ function expandRangeToPhraseBounds(
   return setRangeOffsets(paragraph, phraseStart, phraseEnd);
 }
 
-export default function Reader({ title, paragraphs, bookLanguage, bookId }: ReaderProps) {
+export default function Reader({ title, paragraphs, bookLanguage, bookId, startIndex = 0 }: ReaderProps) {
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [popup, setPopup] = useState<PopupState | null>(null);
@@ -823,7 +824,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
         </header>
 
         <div className="space-y-6">
-          {paragraphs.map((text, index) => {
+          {paragraphs.map((text, localIndex) => {
+            const index = startIndex + localIndex;
             const cacheKey = getParagraphCacheKey(text);
             const pState = paragraphStates[index];
             const isOpen = pState?.open ?? false;
