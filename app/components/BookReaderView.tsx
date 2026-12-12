@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import Pagination from "@/app/components/Pagination";
 import Reader from "@/app/components/Reader";
 
 const PARAGRAPHS_PER_PAGE = 10;
@@ -19,41 +20,6 @@ function splitIntoParagraphs(text: string): string[] {
     .split(/\r?\n\r?\n|\r\r/)
     .map((p) => p.replace(/\r?\n/g, " ").trim())
     .filter((p) => p.length > 0);
-}
-
-function getPageNumbers(current: number, total: number): (number | string)[] {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-
-  const pages: (number | string)[] = [];
-
-  // Always show first page
-  pages.push(1);
-
-  // Calculate range around current page
-  const rangeStart = Math.max(2, current - 2);
-  const rangeEnd = Math.min(total - 1, current + 2);
-
-  // Add ellipsis after first page if needed
-  if (rangeStart > 2) {
-    pages.push("...");
-  }
-
-  // Add pages around current
-  for (let i = rangeStart; i <= rangeEnd; i++) {
-    pages.push(i);
-  }
-
-  // Add ellipsis before last page if needed
-  if (rangeEnd < total - 1) {
-    pages.push("...");
-  }
-
-  // Always show last page
-  pages.push(total);
-
-  return pages;
 }
 
 export default function BookReaderView({
@@ -87,7 +53,7 @@ export default function BookReaderView({
           .eq("book_id", bookId)
           .maybeSingle();
 
-                if (data) {
+        if (data) {
           // Prefer the paragraph position; older rows only have the page number
           page =
             data.paragraph_index !== null
@@ -135,7 +101,13 @@ export default function BookReaderView({
       supabase
         .from("reading_progress")
         .upsert(
-         { user_id: userId, book_id: bookId, page, paragraph_index: (page - 1) * PARAGRAPHS_PER_PAGE, updated_at: new Date().toISOString() },
+          {
+            user_id: userId,
+            book_id: bookId,
+            page,
+            paragraph_index: (page - 1) * PARAGRAPHS_PER_PAGE,
+            updated_at: new Date().toISOString(),
+          },
           { onConflict: "user_id,book_id" },
         )
         .then(({ error }) => {
@@ -154,45 +126,16 @@ export default function BookReaderView({
         startIndex={startIndex}
       />
       {totalPages > 1 && (
-          <div className="mx-auto mt-10 flex w-full max-w-[700px] flex-col items-center gap-4 px-4 pb-12">
+        <div className="mt-6 flex flex-col items-center gap-3">
           <p className="text-sm text-[#78716c]">
             Page {activePage} of {totalPages}
           </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-            <button
-              onClick={() => handlePageChange(activePage - 1)}
-              disabled={activePage === 1}
-              className="rounded bg-white px-4 py-2 text-sm font-medium text-[#2c2c2c] shadow-sm transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Previous
-            </button>
-            {getPageNumbers(activePage, totalPages).map((page, index) =>
-              typeof page === "string" ? (
-                <span key={`ellipsis-${index}`} className="px-2 text-sm text-[#a8a29e]">
-                  ...
-                </span>
-              ) : (
-                <button
-                  key={page}
-                  onClick={() => handlePageChange(page)}
-                  className={`rounded px-3 py-2 text-sm font-medium shadow-sm transition-colors ${
-                    page === activePage
-                      ? "bg-[#2c2c2c] text-white"
-                      : "bg-white text-[#2c2c2c] hover:bg-[#f5f5f4]"
-                  }`}
-                >
-                  {page}
-                </button>
-              ),
-            )}
-            <button
-              onClick={() => handlePageChange(activePage + 1)}
-              disabled={activePage === totalPages}
-              className="rounded bg-white px-4 py-2 text-sm font-medium text-[#2c2c2c] shadow-sm transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
+          <Pagination
+            current={activePage}
+            total={totalPages}
+            onChange={handlePageChange}
+            ariaLabel="Book pages"
+          />
         </div>
       )}
     </>

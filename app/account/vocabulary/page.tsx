@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AccountTabs from "@/app/components/AccountTabs";
+import Pagination from "@/app/components/Pagination";
 import "./vocabulary.css";
 
 type Card = {
@@ -484,19 +485,7 @@ export default function VocabularyPage() {
     listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const getPageNumbers = (current: number, total: number): (number | string)[] => {
-    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-    const pages: (number | string)[] = [1];
-    const rangeStart = Math.max(2, current - 2);
-    const rangeEnd = Math.min(total - 1, current + 2);
-    if (rangeStart > 2) pages.push("...");
-    for (let i = rangeStart; i <= rangeEnd; i++) pages.push(i);
-    if (rangeEnd < total - 1) pages.push("...");
-    pages.push(total);
-    return pages;
-  };
-
-  const activeTitle =
+    const activeTitle =
     activeCollectionState === "all"
       ? "All saved"
       : activeCollectionState === "none"
@@ -781,36 +770,13 @@ export default function VocabularyPage() {
             )}
 
             {totalPages > 1 && (
-              <nav className="vocab-pagination" aria-label="Vocabulary pages">
-                <button
-                  className="vocab-btn vocab-btn-ghost"
-                  disabled={safePage === 1}
-                  onClick={() => handlePageChange(safePage - 1)}
-                >
-                  Previous
-                </button>
-                {getPageNumbers(safePage, totalPages).map((page, idx) =>
-                  typeof page === "string" ? (
-                    <span key={`ellipsis-${idx}`} className="vocab-page-ellipsis">…</span>
-                  ) : (
-                    <button
-                      key={page}
-                      className={`vocab-btn vocab-page${page === safePage ? " is-current" : ""}`}
-                      aria-current={page === safePage ? "page" : undefined}
-                      onClick={() => handlePageChange(page)}
-                    >
-                      {page}
-                    </button>
-                  )
-                )}
-                <button
-                  className="vocab-btn vocab-btn-ghost"
-                  disabled={safePage === totalPages}
-                  onClick={() => handlePageChange(safePage + 1)}
-                >
-                  Next
-                </button>
-              </nav>
+              <Pagination
+                current={safePage}
+                total={totalPages}
+                onChange={handlePageChange}
+                ariaLabel="Vocabulary pages"
+                className="mt-6"
+              />
             )}
           </main>
         </div>

@@ -391,6 +391,15 @@ export default function Reader({ title, paragraphs, bookLanguage, bookId, startI
     loadUserId();
   }, []);
 
+  // The reader background covers the whole page, not only the book area
+  useEffect(() => {
+    const previous = document.body.style.backgroundColor;
+    document.body.style.backgroundColor = BACKGROUND_COLORS[settings.background];
+    return () => {
+      document.body.style.backgroundColor = previous;
+    };
+  }, [settings.background]);
+
   const handleSaveCard = useCallback(async () => {
     if (!popup) return;
 
@@ -818,10 +827,9 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
   return (
     <div
       ref={pageRef}
-      className="relative min-h-full px-2 pt-4 pb-20 text-[#2c2c2c] sm:px-4 sm:pt-12"
+      className="relative min-h-full px-2 pt-4 text-[#2c2c2c] sm:px-4 sm:pt-12"
       style={{
         fontFamily: FONT_STACKS[settings.fontFamily],
-        backgroundColor: BACKGROUND_COLORS[settings.background],
       }}
       onMouseUp={handleMouseUp}
       onTouchEnd={handleTouchEnd}
@@ -853,7 +861,10 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
           </div>
         </header>
 
-      <div className="flex flex-col" style={{ gap: settings.paragraphGap }}>
+        <div
+        className="flex flex-col rounded-[15px] border-x border-[#e0ddd6] bg-white/70 px-3 py-4 sm:px-5 sm:py-6"
+        style={{ gap: settings.paragraphGap }}
+      >
           {paragraphs.map((text, localIndex) => {
             const index = startIndex + localIndex;
             const cacheKey = getParagraphCacheKey(text);
@@ -863,7 +874,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
             return (
                             <div
                 key={index}
-                className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 rounded-lg bg-white/70 px-3 py-3 shadow-sm sm:grid-cols-[auto_1fr_auto] sm:gap-x-4 sm:px-5 sm:py-4"
+                className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 sm:grid-cols-[auto_1fr_auto] sm:gap-x-4"
               >
                 <span
                   className="order-1 self-center text-sm tabular-nums text-[#a8a29e] select-none sm:self-start sm:pt-0.5"

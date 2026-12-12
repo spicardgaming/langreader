@@ -97,11 +97,6 @@
 .vocab-toast-undo:hover{text-decoration:underline}
 .vocab-toast-success{background:#173f35}
 
-/* ---- Pagination ---- */
-.vocab-pagination{display:flex;justify-content:center;align-items:center;gap:4px;margin-top:24px;flex-wrap:wrap}
-.vocab-page-ellipsis{padding:0 4px;color:#a39c86;font-size:13px}
-.vocab-page.is-current{background:#173f35;color:#fff;border-color:transparent}
-
 /* ---- Add word/phrase dialog ---- */
 .vocab-overlay{
   position:fixed;inset:0;z-index:30;display:flex;align-items:flex-start;justify-content:center;
