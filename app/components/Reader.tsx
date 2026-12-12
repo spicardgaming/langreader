@@ -9,6 +9,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import ReaderSettingsPanel from "@/app/components/ReaderSettingsPanel";
+import {
+  BACKGROUND_COLORS,
+  FONT_STACKS,
+  useReaderSettings,
+} from "@/app/components/useReaderSettings";
 
 type Example = {
   english: string;
@@ -355,6 +361,8 @@ function expandRangeToPhraseBounds(
 
 export default function Reader({ title, paragraphs, bookLanguage, bookId, startIndex = 0 }: ReaderProps) {
   const router = useRouter();
+  const { settings, updateSettings, resetSettings } = useReaderSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [popup, setPopup] = useState<PopupState | null>(null);
   const [paragraphTranslationCache, setParagraphTranslationCache] = useState<
@@ -810,20 +818,42 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
   return (
     <div
       ref={pageRef}
-      className="relative min-h-full bg-[#f7f5f0] py-12 px-4 pb-20 text-[#2c2c2c]"
-      style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
+      className="relative min-h-full py-12 px-4 pb-20 text-[#2c2c2c]"
+      style={{
+        fontFamily: FONT_STACKS[settings.fontFamily],
+        backgroundColor: BACKGROUND_COLORS[settings.background],
+      }}
       onMouseUp={handleMouseUp}
       onTouchEnd={handleTouchEnd}
     >
 
       <article ref={articleRef} className="mx-auto w-full max-w-[700px]" data-reader-container>
-        <header className="mb-10 border-b border-[#e0ddd6] pb-6">
+      <header className="mb-10 flex items-start justify-between gap-4 border-b border-[#e0ddd6] pb-6">
           <h1 className="text-3xl font-normal leading-tight text-[#1a1a1a]">
             {title}
           </h1>
+          <div className="relative shrink-0" style={{ fontFamily: "system-ui, sans-serif" }}>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((open) => !open)}
+              className="rounded-md border border-[#d6d3d1] bg-white px-3 py-1.5 text-sm font-semibold text-[#2c2c2c] transition-colors hover:bg-[#f5f5f4]"
+              aria-label="Reading settings"
+              aria-haspopup="dialog"
+              aria-expanded={settingsOpen}
+            >
+              Aa
+            </button>
+            <ReaderSettingsPanel
+              open={settingsOpen}
+              onClose={() => setSettingsOpen(false)}
+              settings={settings}
+              onChange={updateSettings}
+              onReset={resetSettings}
+            />
+          </div>
         </header>
 
-        <div className="space-y-6">
+      <div className="flex flex-col" style={{ gap: settings.paragraphGap }}>
           {paragraphs.map((text, localIndex) => {
             const index = startIndex + localIndex;
             const cacheKey = getParagraphCacheKey(text);
@@ -845,7 +875,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                   <div className="flex items-start gap-2">
                     <p
                       data-paragraph
-                      className="min-w-0 flex-1 text-lg leading-[1.75] text-[#333]"
+                      className="min-w-0 flex-1 text-[#333]"
+                      style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
                     >
                       {text}
                     </p>
@@ -875,9 +906,11 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                   {isOpen &&
                   paragraphTranslationCache[cacheKey] !== undefined ? (
                     <div
-                      className="mt-3 rounded-md bg-[#f0eeea] px-4 py-3 text-base leading-[1.7] text-[#444]"
+                      className="mt-3 rounded-md bg-[#f0eeea] px-4 py-3 text-[#444]"
                       style={{
                         fontFamily: "system-ui, sans-serif",
+                        fontSize: Math.round(settings.fontSize * 0.9),
+                        lineHeight: 1.6,
                       }}
                     >
                       {paragraphTranslationCache[cacheKey]}

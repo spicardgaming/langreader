@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, type CSSProperties, type ReactNode } from "react";
+import {
+  BACKGROUND_COLORS,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  FONT_STACKS,
+  LINE_HEIGHT_OPTIONS,
+  PARAGRAPH_GAP_OPTIONS,
+  type ReaderSettings,
+} from "@/app/components/useReaderSettings";
+
+type ReaderSettingsPanelProps = {
+  open: boolean;
+  onClose: () => void;
+  settings: ReaderSettings;
+  onChange: (patch: Partial<ReaderSettings>) => void;
+  onReset: () => void;
+};
+
+function OptionButton({
+  selected,
+  onClick,
+  style,
+  children,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      style={style}
+      className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-2 py-2 text-sm transition-colors ${
+        selected
+          ? "border-[#2c2c2c] bg-[#2c2c2c] text-white"
+          : "border-[#d6d3d1] bg-white text-[#2c2c2c] hover:bg-[#f5f5f4]"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Section({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mt-5">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#78716c]">
+        {label}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+// One panel for every screen: a bottom sheet on phones, a popover under the button on tablets and desktops
+export default function ReaderSettingsPanel({
+  open,
+  onClose,
+  settings,
+  onChange,
+  onReset,
+}: ReaderSettingsPanelProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  return (
+    <>
+      {open && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 md:bg-transparent"
+          onClick={onClose}
+          aria-hidden
+        />
+      )}
+      <div
+        role="dialog"
+        aria-label="Reading settings"
+        aria-hidden={!open}
+        className={`fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-[#e0e0e0] bg-white px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_24px_rgba(0,0,0,0.18)] transition-all duration-200 ease-out md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-80 md:rounded-xl md:pt-5 md:pb-5 md:shadow-[0_4px_20px_rgba(0,0,0,0.15)] ${
+          open
+            ? "visible translate-y-0 opacity-100"
+            : "invisible translate-y-full opacity-0 md:translate-y-0"
+        }`}
+      >
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d6d3d1] md:hidden" />
+
+        <div className="flex items-center justify-between">
+          <p className="text-base font-semibold text-[#1a1a1a]">Reading settings</p>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close reading settings"
+            className="rounded p-1 text-xl leading-none text-[#78716c] hover:bg-[#f5f5f4]"
+          >
+            ×
+          </button>
+        </div>
+
+        <Section label="Font">
+          <div className="flex gap-2">
+            <OptionButton
+              selected={settings.fontFamily === "serif"}
+              onClick={() => onChange({ fontFamily: "serif" })}
+              style={{ fontFamily: FONT_STACKS.serif }}
+            >
+              Serif
+            </OptionButton>
+            <OptionButton
+              selected={settings.fontFamily === "sans"}
+              onClick={() => onChange({ fontFamily: "sans" })}
+              style={{ fontFamily: FONT_STACKS.sans }}
+            >
+              Sans
+            </OptionButton>
+          </div>
+        </Section>
+
+        <Section label={`Text size · ${settings.fontSize} px`}>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-[#78716c]">A</span>
+            <input
+              type="range"
+              min={FONT_SIZE_MIN}
+              max={FONT_SIZE_MAX}
+              step={1}
+              value={settings.fontSize}
+              onChange={(e) => onChange({ fontSize: Number(e.target.value) })}
+              aria-label="Text size"
+              className="w-full accent-[#2c2c2c]"
+            />
+            <span className="text-xl text-[#78716c]">A</span>
+          </div>
+        </Section>
+
+        <Section label="Line spacing">
+          <div className="flex gap-2">
+            {LINE_HEIGHT_OPTIONS.map((option) => (
+              <OptionButton
+                key={option.value}
+                selected={settings.lineHeight === option.value}
+                onClick={() => onChange({ lineHeight: option.value })}
+              >
+                {option.label}
+              </OptionButton>
+            ))}
+          </div>
+        </Section>
+
+        <Section label="Paragraph spacing">
+          <div className="flex gap-2">
+            {PARAGRAPH_GAP_OPTIONS.map((option) => (
+              <OptionButton
+                key={option.value}
+                selected={settings.paragraphGap === option.value}
+                onClick={() => onChange({ paragraphGap: option.value })}
+              >
+                {option.label}
+              </OptionButton>
+            ))}
+          </div>
+        </Section>
+
+        <Section label="Background">
+          <div className="flex gap-2">
+            <OptionButton
+              selected={settings.background === "paper"}
+              onClick={() => onChange({ background: "paper" })}
+            >
+              <span
+                className="h-4 w-4 rounded-full border border-[#a8a29e]"
+                style={{ backgroundColor: BACKGROUND_COLORS.paper }}
+              />
+              Paper
+            </OptionButton>
+            <OptionButton
+              selected={settings.background === "calm"}
+              onClick={() => onChange({ background: "calm" })}
+            >
+              <span
+                className="h-4 w-4 rounded-full border border-[#a8a29e]"
+                style={{ backgroundColor: BACKGROUND_COLORS.calm }}
+              />
+              Calm
+            </OptionButton>
+          </div>
+        </Section>
+
+        <button
+          type="button"
+          onClick={onReset}
+          className="mt-6 text-sm text-[#78716c] underline hover:text-[#2c2c2c]"
+        >
+          Reset to defaults
+        </button>
+      </div>
+    </>
+  );
+}

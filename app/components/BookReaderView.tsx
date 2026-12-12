@@ -154,11 +154,11 @@ export default function BookReaderView({
         startIndex={startIndex}
       />
       {totalPages > 1 && (
-        <div className="mx-auto mt-10 flex w-full max-w-[700px] flex-col items-center gap-4 pb-12">
+          <div className="mx-auto mt-10 flex w-full max-w-[700px] flex-col items-center gap-4 px-4 pb-12">
           <p className="text-sm text-[#78716c]">
             Page {activePage} of {totalPages}
           </p>
-          <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               onClick={() => handlePageChange(activePage - 1)}
               disabled={activePage === 1}
