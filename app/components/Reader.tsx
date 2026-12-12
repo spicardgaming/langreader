@@ -874,7 +874,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
             return (
                             <div
                 key={index}
-                className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 sm:grid-cols-[auto_1fr_auto] sm:gap-x-4"
+                className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 sm:grid-cols-[2.25rem_1fr_auto] sm:gap-x-4"
               >
                 <span
                   className="order-1 self-center text-sm tabular-nums text-[#a8a29e] select-none sm:self-start sm:pt-0.5"
