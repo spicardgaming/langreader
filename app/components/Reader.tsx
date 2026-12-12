@@ -174,7 +174,7 @@ const WORD_CHAR = /\p{L}/u;
 
 function isSingleWord(text: string): boolean {
   const word = text.trim();
-  return word.length > 0 && /^[\p{L}'-]+$/u.test(word);
+    return word.length > 0 && /^[\p{L}'\u2019-]+$/u.test(word);
 }
 
 function countWords(text: string): number {
@@ -186,8 +186,8 @@ function isValidPhrase(text: string): boolean {
   return n > 1 && n <= 10;
 }
 
-function isEnglishSelection(text: string): boolean {
-  return /^[\p{L}\s'.,!?-]+$/u.test(text.trim());
+function hasLetter(text: string): boolean {
+  return WORD_CHAR.test(text);
 }
 
 function ChevronIcon({ up }: { up: boolean }) {
@@ -264,6 +264,33 @@ function setRangeOffsets(
   }
 
   return null;
+}
+
+const EDGE_CHAR = /[\p{L}\p{N}]/u;
+
+// Trims spaces and punctuation at both edges of the selection.
+// In a multi-word phrase a selected ¿ ¡ at the start and ? ! … at the end are kept.
+function trimRangeEdges(range: Range, paragraph: Element): Range | null {
+  const text = paragraph.textContent ?? "";
+  const selStart = getOffsetInElement(paragraph, range.startContainer, range.startOffset);
+  const selEnd = getOffsetInElement(paragraph, range.endContainer, range.endOffset);
+
+  let start = selStart;
+  let end = selEnd;
+  while (start < end && !EDGE_CHAR.test(text[start]!)) {
+    start++;
+  }
+  while (end > start && !EDGE_CHAR.test(text[end - 1]!)) {
+    end--;
+  }
+  if (start >= end) return null;
+
+  if (countWords(text.slice(start, end)) > 1) {
+    if (start > selStart && /[¿¡]/.test(text[start - 1]!)) start--;
+    if (end < selEnd && /[?!…]/.test(text[end]!)) end++;
+  }
+
+  return setRangeOffsets(paragraph, start, end);
 }
 
 function expandRangeToWholeWord(
@@ -537,18 +564,28 @@ export default function Reader({ title, paragraphs, bookLanguage, bookId }: Read
       return;
     }
 
-    const range = selection.getRangeAt(0);
-    const paragraph = getParagraphFromRange(range);
+        const selectedRange = selection.getRangeAt(0);
+    const paragraph = getParagraphFromRange(selectedRange);
     if (
       !paragraph ||
-      !paragraph.contains(range.startContainer) ||
-      !paragraph.contains(range.endContainer)
+      !paragraph.contains(selectedRange.startContainer) ||
+      !paragraph.contains(selectedRange.endContainer)
     ) {
       return;
     }
 
-    let rawText = range.toString().trim();
-    if (!rawText || !isEnglishSelection(rawText)) {
+    // Drop stray spaces and punctuation at the edges of the selection
+    const range = trimRangeEdges(selectedRange, paragraph);
+    if (!range) {
+      return;
+    }
+    if (range.toString() !== selectedRange.toString()) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    const rawText = range.toString();
+    if (!hasLetter(rawText)) {
       return;
     }
 

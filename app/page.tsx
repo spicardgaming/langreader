@@ -199,10 +199,10 @@ export default function LandingPreview() {
       {/* ================= HEADER ================= */}
       <div className="sticky-header-bar">
         <header className="site-header">
-          <div className="brand">
+          <Link href="/" className="brand">
           <img src="/logo-mark.png" alt="" className="brand-mark" width={34} height={34} />
             Balaka
-          </div>
+          </Link>
           <nav>
             <a href="#how-it-works">How it works</a>
             <a href="#features">Features</a>

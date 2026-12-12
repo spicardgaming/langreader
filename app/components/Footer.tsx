@@ -16,10 +16,10 @@ export default function Footer() {
     >
       <div className="mx-auto grid max-w-[1180px] gap-8 sm:grid-cols-[170px_1fr]">
         <div>
-          <div className="flex items-center gap-2 text-lg font-bold">
+          <Link href="/" className="flex items-center gap-2 text-lg font-bold no-underline">
             <img src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
             Balaka
-          </div>
+          </Link>
           <p className="mt-3 text-sm font-medium text-[#c7d6cf]">
             Foreign Language Reading Assistant
           </p>
