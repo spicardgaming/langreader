@@ -818,7 +818,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
   return (
     <div
       ref={pageRef}
-      className="relative min-h-full py-12 px-4 pb-20 text-[#2c2c2c]"
+      className="relative min-h-full px-2 pt-4 pb-20 text-[#2c2c2c] sm:px-4 sm:pt-12"
       style={{
         fontFamily: FONT_STACKS[settings.fontFamily],
         backgroundColor: BACKGROUND_COLORS[settings.background],
@@ -828,8 +828,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
     >
 
       <article ref={articleRef} className="mx-auto w-full max-w-[700px]" data-reader-container>
-      <header className="mb-10 flex items-start justify-between gap-4 border-b border-[#e0ddd6] pb-6">
-          <h1 className="text-3xl font-normal leading-tight text-[#1a1a1a]">
+              <header className="mb-6 flex items-start justify-between gap-4 border-b border-[#e0ddd6] pb-4 sm:mb-10 sm:pb-6">
+                    <h1 className="text-2xl font-normal leading-tight text-[#1a1a1a] sm:text-3xl">
             {title}
           </h1>
           <div className="relative shrink-0" style={{ fontFamily: "system-ui, sans-serif" }}>
@@ -861,62 +861,61 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
             const isOpen = pState?.open ?? false;
 
             return (
-              <div
+                            <div
                 key={index}
-                className="flex gap-4 rounded-lg bg-white/70 px-5 py-4 shadow-sm"
+                className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 rounded-lg bg-white/70 px-3 py-3 shadow-sm sm:grid-cols-[auto_1fr_auto] sm:gap-x-4 sm:px-5 sm:py-4"
               >
                 <span
-                  className="shrink-0 pt-0.5 text-sm tabular-nums text-[#a8a29e] select-none"
+                  className="order-1 self-center text-sm tabular-nums text-[#a8a29e] select-none sm:self-start sm:pt-0.5"
                   aria-hidden
                 >
                   {index + 1}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start gap-2">
-                    <p
-                      data-paragraph
-                      className="min-w-0 flex-1 text-[#333]"
-                      style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
-                    >
-                      {text}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleParagraphTranslation(index, text);
-                      }}
-                      className="mt-1 shrink-0 rounded p-1 text-[#a8a29e] transition-colors hover:bg-[#f0eeea] hover:text-[#78716c]"
-                      aria-label={
-                        isOpen ? "Collapse translation" : "Translate paragraph"
-                      }
-                      aria-expanded={isOpen}
-                    >
-                      <ChevronIcon up={isOpen} />
-                    </button>
+                <p
+                  data-paragraph
+                  className="order-3 col-span-2 min-w-0 text-[#333] sm:order-2 sm:col-span-1"
+                  style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
+                >
+                  {text}
+                </p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleParagraphTranslation(index, text);
+                  }}
+                  className="order-2 -my-1 self-center rounded p-2 text-[#a8a29e] transition-colors hover:bg-[#f0eeea] hover:text-[#78716c] sm:order-3 sm:my-0 sm:mt-1 sm:self-start sm:p-1"
+                  aria-label={
+                    isOpen ? "Collapse translation" : "Translate paragraph"
+                  }
+                  aria-expanded={isOpen}
+                >
+                  <ChevronIcon up={isOpen} />
+                </button>
+                {isOpen ? (
+                  <div className="order-4 col-span-2 sm:col-start-2">
+                    {pState?.loading ? (
+                      <p className="mt-2 text-sm text-[#8a8580]">
+                        Loading translation...
+                      </p>
+                    ) : null}
+                    {pState?.error ? (
+                      <p className="mt-2 text-sm text-red-600">{pState.error}</p>
+                    ) : null}
+                    {paragraphTranslationCache[cacheKey] !== undefined ? (
+                      <div
+                        className="mt-2 rounded-md bg-[#f0eeea] px-4 py-3 text-[#444]"
+                        style={{
+                          fontFamily: "system-ui, sans-serif",
+                          fontSize: Math.round(settings.fontSize * 0.9),
+                          lineHeight: 1.6,
+                        }}
+                      >
+                        {paragraphTranslationCache[cacheKey]}
+                      </div>
+                    ) : null}
                   </div>
-                  {isOpen && pState?.loading ? (
-                    <p className="mt-3 text-sm text-[#8a8580]">
-                      Loading translation...
-                    </p>
-                  ) : null}
-                  {isOpen && pState?.error ? (
-                    <p className="mt-3 text-sm text-red-600">{pState.error}</p>
-                  ) : null}
-                  {isOpen &&
-                  paragraphTranslationCache[cacheKey] !== undefined ? (
-                    <div
-                      className="mt-3 rounded-md bg-[#f0eeea] px-4 py-3 text-[#444]"
-                      style={{
-                        fontFamily: "system-ui, sans-serif",
-                        fontSize: Math.round(settings.fontSize * 0.9),
-                        lineHeight: 1.6,
-                      }}
-                    >
-                      {paragraphTranslationCache[cacheKey]}
-                    </div>
-                  ) : null}
-                </div>
+                ) : null}
               </div>
             );
           })}

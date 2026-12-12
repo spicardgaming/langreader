@@ -113,7 +113,7 @@ function LanguageDropdown({ value, languages, popularCodes, onChange }: Language
         </svg>
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-[220px] rounded-xl border border-[#e7e5e4] bg-white shadow-lg overflow-hidden">
+        <div className="absolute right-0 top-full z-50 mt-1 w-[220px] rounded-xl border border-[#e7e5e4] bg-white shadow-lg overflow-hidden md:left-0 md:right-auto">
           <div className="border-b border-[#e7e5e4] p-2">
             <input
               ref={inputRef}
@@ -164,12 +164,91 @@ function LanguageDropdown({ value, languages, popularCodes, onChange }: Language
   );
 }
 
+const actionButtonClass =
+  "w-full rounded-md border border-[#d6d3d1] bg-white px-4 py-2 text-center text-sm text-[#444] transition-colors hover:border-[#a8a29e] hover:text-[#1a1a1a] md:w-auto";
+
+type LanguageSelectorsProps = {
+  learningLanguage: string;
+  nativeLanguage: string;
+  onChange: (type: 'native' | 'learning', code: string) => void;
+};
+
+// "I learn" / "I know" selectors: one row on wide screens, stacked inside the mobile menu
+function LanguageSelectors({ learningLanguage, nativeLanguage, onChange }: LanguageSelectorsProps) {
+  return (
+    <div className="flex flex-col gap-3 text-sm text-[#78716c] md:flex-row md:items-center md:gap-2">
+      <div className="flex items-center justify-between md:justify-start md:gap-2">
+        <span>I learn</span>
+        <LanguageDropdown
+          value={learningLanguage}
+          languages={ALL_LANGUAGES}
+          popularCodes={POPULAR_LANGUAGE_CODES}
+          onChange={(code) => onChange('learning', code)}
+        />
+      </div>
+      <div className="flex items-center justify-between md:justify-start md:gap-2">
+        <span>I know</span>
+        <LanguageDropdown
+          value={nativeLanguage}
+          languages={ALL_LANGUAGES}
+          popularCodes={POPULAR_LANGUAGE_CODES}
+          onChange={(code) => onChange('native', code)}
+        />
+      </div>
+    </div>
+  );
+}
+
+type AccountActionsProps = {
+  isAuthenticated: boolean;
+  onSignOut: () => void;
+  onNavigate?: () => void;
+};
+
+// Account buttons: a row on wide screens, stacked full-width buttons inside the mobile menu
+function AccountActions({ isAuthenticated, onSignOut, onNavigate }: AccountActionsProps) {
+  return (
+    <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+      {isAuthenticated ? (
+        <>
+          <Link href="/account" onClick={onNavigate} className={actionButtonClass}>
+            My account
+          </Link>
+          <button
+            onClick={() => {
+              onNavigate?.();
+              onSignOut();
+            }}
+            className={actionButtonClass}
+          >
+            Sign out
+          </button>
+        </>
+      ) : (
+        <Link href="/auth" onClick={onNavigate} className={actionButtonClass}>
+          Sign in
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export default function Header() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [nativeLanguage, setNativeLanguage] = useState('ru');
   const [learningLanguage, setLearningLanguage] = useState('en');
+  const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
 
   useEffect(() => {
     async function checkSession() {
@@ -229,8 +308,8 @@ export default function Header() {
   };
 
   return (
-    <header className="mb-12 flex items-center justify-between gap-4 flex-wrap">
-            <Link
+    <header className="relative mb-6 flex items-center justify-between gap-4 md:mb-12">
+      <Link
         href="/"
         className="flex items-center gap-2 text-xl font-semibold tracking-tight text-[#1a1a1a] no-underline"
       >
@@ -238,49 +317,65 @@ export default function Header() {
         Balaka
       </Link>
       {!loading && (
-        <div className="flex items-center gap-2 text-sm text-[#78716c]">
-          <span>I learn</span>
-          <LanguageDropdown
-            value={learningLanguage}
-            languages={ALL_LANGUAGES}
-            popularCodes={POPULAR_LANGUAGE_CODES}
-            onChange={(code) => handleLanguageChange('learning', code)}
-          />
-          <span>I know</span>
-          <LanguageDropdown
-            value={nativeLanguage}
-            languages={ALL_LANGUAGES}
-            popularCodes={POPULAR_LANGUAGE_CODES}
-            onChange={(code) => handleLanguageChange('native', code)}
+        <div className="hidden md:block">
+          <LanguageSelectors
+            learningLanguage={learningLanguage}
+            nativeLanguage={nativeLanguage}
+            onChange={handleLanguageChange}
           />
         </div>
       )}
       {!loading && (
-        <div className="flex items-center gap-3">
-          {isAuthenticated ? (
-            <>
-              <Link
-                href="/account"
-                className="rounded-md border border-[#d6d3d1] bg-white px-4 py-2 text-sm text-[#444] transition-colors hover:border-[#a8a29e] hover:text-[#1a1a1a]"
-              >
-                My account
-              </Link>
-              <button
-                onClick={handleSignOut}
-                className="rounded-md border border-[#d6d3d1] bg-white px-4 py-2 text-sm text-[#444] transition-colors hover:border-[#a8a29e] hover:text-[#1a1a1a]"
-              >
-                Sign out
-              </button>
-            </>
-          ) : (
-            <Link
-              href="/auth"
-              className="rounded-md border border-[#d6d3d1] bg-white px-4 py-2 text-sm text-[#444] transition-colors hover:border-[#a8a29e] hover:text-[#1a1a1a]"
-            >
-              Sign in
-            </Link>
-          )}
+        <div className="hidden md:block">
+          <AccountActions
+            isAuthenticated={isAuthenticated}
+            onSignOut={handleSignOut}
+          />
         </div>
+      )}
+      {!loading && (
+        <button
+          type="button"
+          onClick={() => setMenuOpen((open) => !open)}
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          aria-controls="mobile-menu"
+          className="rounded-md border border-[#d6d3d1] bg-white p-2 text-[#444] transition-colors hover:border-[#a8a29e] hover:text-[#1a1a1a] md:hidden"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            {menuOpen ? (
+              <path d="M6 6l12 12M18 6L6 18" />
+            ) : (
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            )}
+          </svg>
+        </button>
+      )}
+      {!loading && menuOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 md:hidden"
+            onClick={() => setMenuOpen(false)}
+            aria-hidden
+          />
+          <div
+            id="mobile-menu"
+            className="absolute right-0 top-full z-50 mt-2 w-full rounded-xl border border-[#e7e5e4] bg-white p-4 shadow-lg md:hidden"
+          >
+            <LanguageSelectors
+              learningLanguage={learningLanguage}
+              nativeLanguage={nativeLanguage}
+              onChange={handleLanguageChange}
+            />
+            <div className="mt-4 border-t border-[#e7e5e4] pt-4">
+              <AccountActions
+                isAuthenticated={isAuthenticated}
+                onSignOut={handleSignOut}
+                onNavigate={() => setMenuOpen(false)}
+              />
+            </div>
+          </div>
+        </>
       )}
     </header>
   );
