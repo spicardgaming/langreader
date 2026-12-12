@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 
 type ReaderToolbarProps = {
@@ -25,21 +33,22 @@ export default function ReaderToolbar({
   const [current, setCurrent] = useState(initialParagraph);
   const barRef = useRef<HTMLDivElement>(null);
 
-  // While the book is being aligned to the saved paragraph, scroll events must not be reported
+  // While the book is being aligned to a paragraph, scroll events must not be reported
   const settlingRef = useRef(initialParagraph > 0);
+  const alignFrameRef = useRef(0);
 
-  // Open the book at the saved paragraph (runs once, when the Scroll mode appears).
+  // Scroll so that the paragraph sits right under the bar.
   // Paragraphs that are off-screen have only an estimated height, so the real heights
   // shift the layout while the neighbours render: align again until the scroll position stops moving.
-  useLayoutEffect(() => {
-    if (initialParagraph <= 0) return;
-    const target = document.querySelector(`[data-paragraph-index="${initialParagraph}"]`);
+  const alignTo = useCallback((index: number) => {
+    cancelAnimationFrame(alignFrameRef.current);
+    const target = document.querySelector(`[data-paragraph-index="${index}"]`);
     if (!target) {
       settlingRef.current = false;
       return;
     }
 
-    let frame = 0;
+    settlingRef.current = true;
     let frames = 0;
     let stableFrames = 0;
     let lastY = -1;
@@ -50,16 +59,65 @@ export default function ReaderToolbar({
       lastY = window.scrollY;
       if (stableFrames >= 3 || ++frames > 40) {
         settlingRef.current = false;
-        setCurrent(initialParagraph);
+        setCurrent(index);
         return;
       }
-      frame = requestAnimationFrame(align);
+      alignFrameRef.current = requestAnimationFrame(align);
     };
     align();
+  }, []);
 
-    return () => cancelAnimationFrame(frame);
+  // Open the book at the saved paragraph (runs once, when the Scroll mode appears)
+  useLayoutEffect(() => {
+    if (initialParagraph > 0) alignTo(initialParagraph);
+    return () => cancelAnimationFrame(alignFrameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // "Go to paragraph" popover and the "Back" shortcut that appears after a jump
+  const [goOpen, setGoOpen] = useState(false);
+  const [goValue, setGoValue] = useState("");
+  const [backTo, setBackTo] = useState<number | null>(null);
+  const goRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!goOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (goRef.current && !goRef.current.contains(e.target as Node)) setGoOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setGoOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [goOpen]);
+
+  const goNumber = parseInt(goValue, 10);
+  const goValid = Number.isFinite(goNumber) && goNumber >= 1 && goNumber <= totalParagraphs;
+
+  const handleGo = (e: FormEvent) => {
+    e.preventDefault();
+    if (!goValid) return;
+    const index = goNumber - 1;
+    setGoOpen(false);
+    setGoValue("");
+    if (index === current) return;
+    setBackTo(current);
+    alignTo(index);
+    onPositionChange(index);
+  };
+
+  const handleBack = () => {
+    if (backTo === null) return;
+    const index = backTo;
+    setBackTo(null);
+    alignTo(index);
+    onPositionChange(index);
+  };
 
   // Find the paragraph at the top of the screen (just under the bar) and report it
   useEffect(() => {
@@ -109,10 +167,85 @@ export default function ReaderToolbar({
         <img src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
       </Link>
       <p className="min-w-0 flex-1 truncate text-sm font-medium text-[#1a1a1a]">{title}</p>
-      <span className="shrink-0 text-xs tabular-nums text-[#78716c]">
-        {current + 1} / {totalParagraphs} · {percent}%
-      </span>
+      <div ref={goRef} className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setGoOpen((open) => !open)}
+          aria-haspopup="dialog"
+          aria-expanded={goOpen}
+                  aria-label="Go to paragraph"
+          title="Go to paragraph"
+          className="flex items-center gap-1 rounded-md border border-[#d6d3d1] px-2 py-1 text-xs tabular-nums text-[#57534e] transition-colors hover:bg-[#f0eeea]"
+        >
+          {current + 1} / {totalParagraphs} · {percent}%
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+        {goOpen && (
+          <form
+            onSubmit={handleGo}
+            role="dialog"
+            aria-label="Go to paragraph"
+            className="absolute right-0 top-full z-40 mt-2 w-60 rounded-xl border border-[#e0e0e0] bg-white p-4 shadow-[0_4px_20px_rgba(0,0,0,0.15)]"
+          >
+            <label htmlFor="go-to-paragraph" className="text-sm font-semibold text-[#1a1a1a]">
+              Go to paragraph
+            </label>
+            <div className="mt-3 flex gap-2">
+              <input
+                id="go-to-paragraph"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={totalParagraphs}
+                value={goValue}
+                onChange={(e) => setGoValue(e.target.value)}
+                placeholder={`1–${totalParagraphs}`}
+                autoFocus
+                className="min-w-0 flex-1 rounded-md border border-[#d6d3d1] px-3 py-1.5 text-sm text-[#2c2c2c]"
+              />
+              <button
+                type="submit"
+                disabled={!goValid}
+                className="rounded-md bg-[#2c2c2c] px-3 py-1.5 text-sm text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Go
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
       {children}
+      {backTo !== null && !goOpen && (
+        <div className="absolute left-0 top-full z-20 mt-2 flex items-center overflow-hidden rounded-full border border-[#d6d3d1] bg-white text-xs shadow-[0_2px_10px_rgba(0,0,0,0.12)]">
+          <button
+            type="button"
+            onClick={handleBack}
+            className="px-3 py-1.5 font-medium text-[#2c2c2c] hover:bg-[#f5f5f4]"
+          >
+            ↩ Back to paragraph {backTo + 1}
+          </button>
+          <button
+            type="button"
+            onClick={() => setBackTo(null)}
+            aria-label="Dismiss"
+            className="border-l border-[#e7e5e4] px-2.5 py-1.5 text-[#78716c] hover:bg-[#f5f5f4]"
+          >
+            ×
+          </button>
+        </div>
+      )}
       <div
         className="absolute -bottom-px left-0 h-[2px] bg-[#729466]"
         style={{ width: `${percent}%` }}
