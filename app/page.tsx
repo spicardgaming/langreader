@@ -139,7 +139,9 @@ export default function LandingPreview() {
     { id: string; title: string; author: string | null; tagline: string | null; type: "original" | "retelling" }[]
   >([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
-
+  const [libraryError, setLibraryError] = useState(false);
+  const [libraryReload, setLibraryReload] = useState(0);
+  
   useEffect(() => {
     async function checkSession() {
       const { data } = await supabase.auth.getSession();
@@ -170,9 +172,12 @@ export default function LandingPreview() {
     checkSession();
   }, []);
 
-  useEffect(() => {
+    useEffect(() => {
+    let cancelled = false;
+
     async function loadLibraryBooks() {
       setLibraryLoading(true);
+      setLibraryError(false);
       const { data, error } = await supabase
         .from("books")
         .select("id, title, author, tagline, type")
@@ -181,13 +186,24 @@ export default function LandingPreview() {
         .eq("language", learningLanguage)
         .order("created_at", { ascending: false });
 
-      if (!error && data) {
-        setLibraryBooks(data);
+      // Ignore the answer if the language changed while this request was running
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Failed to load library books:", error);
+        setLibraryBooks([]);
+        setLibraryError(true);
+      } else {
+        setLibraryBooks(data ?? []);
       }
       setLibraryLoading(false);
     }
     loadLibraryBooks();
-  }, [learningLanguage]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [learningLanguage, libraryReload]);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -464,6 +480,15 @@ export default function LandingPreview() {
 
                     {libraryLoading && libraryBooks.length === 0 ? (
             <p style={{ marginTop: 40, color: "#7a827e" }}>Loading...</p>
+                    ) : libraryError ? (
+            <div style={{ marginTop: 40, textAlign: "center", padding: "50px 0" }}>
+              <p style={{ color: "#6e7773", marginBottom: 20 }}>
+                Couldn&apos;t load the library. Please try again.
+              </p>
+              <button className="button small" onClick={() => setLibraryReload((n) => n + 1)}>
+                Try again
+              </button>
+            </div>
           ) : libraryBooks.length === 0 ? (
             <div style={{ marginTop: 40, textAlign: "center", padding: "50px 0" }}>
               <p style={{ color: "#6e7773", marginBottom: 20 }}>
