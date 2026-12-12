@@ -7,9 +7,9 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import ReaderToolbar from "@/app/components/ReaderToolbar";
 import ReaderSettingsPanel from "@/app/components/ReaderSettingsPanel";
 import {
   BACKGROUND_COLORS,
@@ -84,7 +84,9 @@ type ReaderProps = {
   bookId: string;
   totalParagraphs: number;
   startIndex?: number;
-    settings: ReaderSettings;
+  initialParagraph: number;
+  onPositionChange: (index: number) => void;
+  settings: ReaderSettings;
   onSettingsChange: (patch: Partial<ReaderSettings>) => void;
   onSettingsReset: () => void;
 };
@@ -371,6 +373,8 @@ export default function Reader({
   bookId,
   startIndex = 0,
   totalParagraphs,
+    initialParagraph,
+  onPositionChange,
   settings,
   onSettingsChange,
   onSettingsReset,
@@ -378,8 +382,6 @@ export default function Reader({
   const router = useRouter();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const isScroll = settings.readingMode === "scroll";
-  const [currentParagraph, setCurrentParagraph] = useState(0);
-  const toolbarRef = useRef<HTMLDivElement>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [popup, setPopup] = useState<PopupState | null>(null);
   const [paragraphTranslationCache, setParagraphTranslationCache] = useState<
@@ -416,40 +418,6 @@ export default function Reader({
       document.body.style.backgroundColor = previous;
     };
   }, [settings.background]);
-
-  
-  // Scroll mode: track which paragraph is at the top of the screen (just under the toolbar)
-  useEffect(() => {
-    if (!isScroll) return;
-    let frame = 0;
-
-    const update = () => {
-      frame = 0;
-      const toolbarBottom = toolbarRef.current?.getBoundingClientRect().bottom ?? 0;
-      // The point may fall into the gap between paragraphs, so probe a few points downwards
-      for (let offset = 8; offset <= 104; offset += 12) {
-                // elementsFromPoint also sees the elements under overlays (e.g. the open settings panel)
-        const el = document
-          .elementsFromPoint(window.innerWidth / 2, toolbarBottom + offset)
-          .find((node) => node.hasAttribute("data-paragraph-index"));
-        if (el) {
-          setCurrentParagraph(Number(el.getAttribute("data-paragraph-index")));
-          return;
-        }
-      }
-    };
-
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    update();
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [isScroll]);
 
   const handleSaveCard = useCallback(async () => {
     if (!popup) return;
@@ -897,9 +865,6 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
     </div>
   );
 
-  const progressPercent =
-    totalParagraphs > 0 ? Math.round(((currentParagraph + 1) / totalParagraphs) * 100) : 0;
-
   return (
     <div
       ref={pageRef}
@@ -918,32 +883,16 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
           </h1>
                     {!isScroll && settingsControl}
         </header>
-
-        {isScroll && (
-          <div
-            ref={toolbarRef}
-            className="sticky top-0 z-30 mb-4 flex items-center gap-3 border-b border-[#e0ddd6] py-2"
-            style={{
-              backgroundColor: BACKGROUND_COLORS[settings.background],
-              fontFamily: "system-ui, sans-serif",
-            }}
+                {isScroll && (
+          <ReaderToolbar
+            title={title}
+            totalParagraphs={totalParagraphs}
+            initialParagraph={initialParagraph}
+            backgroundColor={BACKGROUND_COLORS[settings.background]}
+            onPositionChange={onPositionChange}
           >
-            <Link href="/" aria-label="Balaka home" className="shrink-0">
-              <img src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
-            </Link>
-            <p className="min-w-0 flex-1 truncate text-sm font-medium text-[#1a1a1a]">
-              {title}
-            </p>
-            <span className="shrink-0 text-xs tabular-nums text-[#78716c]">
-              {currentParagraph + 1} / {totalParagraphs} · {progressPercent}%
-            </span>
             {settingsControl}
-            <div
-              className="absolute -bottom-px left-0 h-[2px] bg-[#729466]"
-              style={{ width: `${progressPercent}%` }}
-              aria-hidden
-            />
-          </div>
+          </ReaderToolbar>
         )}
 
         <div
@@ -960,7 +909,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                             <div
               data-paragraph-index={index}
                 className="grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 sm:grid-cols-[2.25rem_1fr_auto] sm:gap-x-4"
-                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 160px" }}
+                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 160px", scrollMarginTop: 64 }}
               >
                 <span
                   className="order-1 self-center text-sm tabular-nums text-[#a8a29e] select-none sm:self-start sm:pt-0.5"
