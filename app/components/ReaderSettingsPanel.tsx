@@ -108,6 +108,23 @@ export default function ReaderSettingsPanel({
           </button>
         </div>
 
+        <Section label="Reading mode">
+          <div className="flex gap-2">
+            <OptionButton
+              selected={settings.readingMode === "pages"}
+              onClick={() => onChange({ readingMode: "pages" })}
+            >
+              Pages
+            </OptionButton>
+            <OptionButton
+              selected={settings.readingMode === "scroll"}
+              onClick={() => onChange({ readingMode: "scroll" })}
+            >
+              Scroll
+            </OptionButton>
+          </div>
+        </Section>
+
         <Section label="Font">
           <div className="flex gap-2">
             <OptionButton

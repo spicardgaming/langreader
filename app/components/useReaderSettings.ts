@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 
 export type FontFamilyOption = "serif" | "sans";
 export type BackgroundOption = "paper" | "calm";
+export type ReadingModeOption = "pages" | "scroll";
 
 export type ReaderSettings = {
   fontFamily: FontFamilyOption;
@@ -11,6 +12,7 @@ export type ReaderSettings = {
   lineHeight: number;
   paragraphGap: number;
   background: BackgroundOption;
+  readingMode: ReadingModeOption;
 };
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -19,6 +21,7 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   lineHeight: 1.75,
   paragraphGap: 24,
   background: "paper",
+  readingMode: "pages",
 };
 
 export const FONT_SIZE_MIN = 14;
@@ -83,6 +86,10 @@ function loadSettings(): ReaderSettings {
         p.background === "paper" || p.background === "calm"
           ? p.background
           : DEFAULT_READER_SETTINGS.background,
+      readingMode:
+        p.readingMode === "pages" || p.readingMode === "scroll"
+          ? p.readingMode
+          : DEFAULT_READER_SETTINGS.readingMode,
     };
   } catch {
     // localStorage unavailable or invalid JSON

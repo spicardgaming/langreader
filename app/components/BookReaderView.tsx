@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import Pagination from "@/app/components/Pagination";
 import Reader from "@/app/components/Reader";
+import { useReaderSettings } from "@/app/components/useReaderSettings";
 
 const PARAGRAPHS_PER_PAGE = 10;
 
@@ -31,6 +32,7 @@ export default function BookReaderView({
 }: BookReaderViewProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [progressReady, setProgressReady] = useState(false);
+  const { settings, updateSettings, resetSettings } = useReaderSettings();
 
   const allParagraphs = useMemo(() => splitIntoParagraphs(text), [text]);
 
@@ -86,11 +88,12 @@ export default function BookReaderView({
   const totalPages = Math.max(1, Math.ceil(allParagraphs.length / PARAGRAPHS_PER_PAGE));
   // Keep the saved page inside the valid range (the book text may have changed)
   const activePage = Math.min(Math.max(currentPage, 1), totalPages);
-  const startIndex = (activePage - 1) * PARAGRAPHS_PER_PAGE;
-  const currentParagraphs = allParagraphs.slice(
-    startIndex,
-    startIndex + PARAGRAPHS_PER_PAGE,
-  );
+  const isScroll = settings.readingMode === "scroll";
+  // Scroll mode shows the whole book in one list; Pages mode shows one page
+  const startIndex = isScroll ? 0 : (activePage - 1) * PARAGRAPHS_PER_PAGE;
+  const currentParagraphs = isScroll
+    ? allParagraphs
+    : allParagraphs.slice(startIndex, startIndex + PARAGRAPHS_PER_PAGE);
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
@@ -124,8 +127,12 @@ export default function BookReaderView({
         bookLanguage={language}
         bookId={bookId}
         startIndex={startIndex}
+        totalParagraphs={allParagraphs.length}
+        settings={settings}
+        onSettingsChange={updateSettings}
+        onSettingsReset={resetSettings}
       />
-      {totalPages > 1 && (
+      {totalPages > 1 && !isScroll && (
         <div className="mt-6 flex flex-col items-center gap-3">
           <p className="text-sm text-[#78716c]">
             Page {activePage} of {totalPages}
