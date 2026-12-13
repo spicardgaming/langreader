@@ -34,6 +34,20 @@ export default function ReaderToolbar({
   children,
 }: ReaderToolbarProps) {
   const isPages = page !== undefined;
+
+  // True once the bar is pinned to the top of the screen. On iPhones the page keeps scrolling
+  // visibly in the strip above a pinned bar (under the clock), so the bar paints that strip itself.
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setStuck(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
   const [current, setCurrent] = useState(initialParagraph);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -166,11 +180,20 @@ export default function ReaderToolbar({
       : 0;
 
   return (
+    <>
+    <div ref={sentinelRef} aria-hidden className="h-px" />
     <div
       ref={barRef}
       className="sticky top-0 z-30 mb-4 flex items-center gap-3 border-b border-[#e0ddd6]/60 py-1.5"
       style={{ backgroundColor, fontFamily: "system-ui, sans-serif" }}
     >
+      {stuck && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-full h-24"
+          style={{ backgroundColor }}
+        />
+      )}
       <Link href="/" aria-label="Balaka home" className="shrink-0">
         <img src="/logo-mark.png" alt="" width={28} height={28} className="h-6 w-6 opacity-80" />
       </Link>
@@ -266,5 +289,6 @@ export default function ReaderToolbar({
         aria-hidden
       />
     </div>
+    </>
   );
 }
