@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import "./landing.css";
 
@@ -130,7 +129,7 @@ function getReadableTextColor(hexBg: string): string {
 }
 
 export default function LandingPreview() {
-  const router = useRouter();
+
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [nativeLanguage, setNativeLanguage] = useState("ru");
@@ -207,7 +206,8 @@ export default function LandingPreview() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    router.push("/");
+    // Already on the home page: update the header buttons directly
+    setIsAuthenticated(false);
   };
 
   return (
