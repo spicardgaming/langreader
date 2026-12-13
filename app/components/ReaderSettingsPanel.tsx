@@ -36,7 +36,7 @@ function OptionButton({
       onClick={onClick}
       aria-pressed={selected}
       style={style}
-      className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-2 py-2 text-sm transition-colors ${
+      className={`flex flex-1 items-center justify-center gap-2 rounded-md border px-2 py-1.5 text-sm md:py-2 transition-colors ${
         selected
           ? "border-[#2c2c2c] bg-[#2c2c2c] text-white"
           : "border-[#d6d3d1] bg-white text-[#2c2c2c] hover:bg-[#f5f5f4]"
@@ -49,8 +49,8 @@ function OptionButton({
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="mt-5">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#78716c]">
+    <div className="mt-3 md:mt-5">
+      <p className="mb-1.5 text-xs md:mb-2 font-semibold uppercase tracking-wide text-[#78716c]">
         {label}
       </p>
       {children}
@@ -79,7 +79,7 @@ export default function ReaderSettingsPanel({
     <>
       {open && (
         <div
-          className="fixed inset-0 z-40 bg-black/30 md:bg-transparent"
+          className="fixed inset-0 z-40"
           onClick={onClose}
           aria-hidden
         />
@@ -88,26 +88,36 @@ export default function ReaderSettingsPanel({
         role="dialog"
         aria-label="Reading settings"
         aria-hidden={!open}
-        className={`fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-[#e0e0e0] bg-white px-6 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_24px_rgba(0,0,0,0.18)] transition-all duration-200 ease-out md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-80 md:rounded-xl md:pt-5 md:pb-5 md:shadow-[0_4px_20px_rgba(0,0,0,0.15)] ${
+        className={`fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-[#e0e0e0] bg-white/85 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_24px_rgba(0,0,0,0.18)] backdrop-blur-md transition-all duration-200 ease-out md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-80 md:rounded-xl md:bg-white md:px-6 md:pt-5 md:pb-5 md:backdrop-blur-none md:shadow-[0_4px_20px_rgba(0,0,0,0.15)] ${
           open
             ? "visible translate-y-0 opacity-100"
             : "invisible translate-y-full opacity-0 md:translate-y-0"
         }`}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#d6d3d1] md:hidden" />
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-[#d6d3d1] md:hidden" />
 
         <div className="flex items-center justify-between">
           <p className="text-base font-semibold text-[#1a1a1a]">Reading settings</p>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close reading settings"
-            className="rounded p-1 text-xl leading-none text-[#78716c] hover:bg-[#f5f5f4]"
-          >
-            ×
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onReset}
+              className="text-sm text-[#78716c] underline hover:text-[#2c2c2c]"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close reading settings"
+              className="rounded p-1 text-xl leading-none text-[#78716c] hover:bg-[#f5f5f4]"
+            >
+              ×
+            </button>
+          </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-x-3 md:grid-cols-1">
         <Section label="Reading mode">
           <div className="flex gap-2">
             <OptionButton
@@ -143,6 +153,8 @@ export default function ReaderSettingsPanel({
             </OptionButton>
           </div>
         </Section>
+
+        </div>
 
         <Section label={`Text size · ${settings.fontSize} px`}>
           <div className="flex items-center gap-3">
@@ -213,14 +225,6 @@ export default function ReaderSettingsPanel({
             </OptionButton>
           </div>
         </Section>
-
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-6 text-sm text-[#78716c] underline hover:text-[#2c2c2c]"
-        >
-          Reset to defaults
-        </button>
       </div>
     </>
   );
