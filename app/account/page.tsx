@@ -16,6 +16,42 @@ type Book = {
   source_path?: string | null;
     original_text?: string | null;
 };
+type ContinueBook = {
+  href: string;
+  title: string;
+  paragraph: number;
+  updatedAt: string;
+  coverKey: string;
+};
+
+// Latest book the user has read (own upload or a public library book) that still exists
+async function fetchContinueBook(userId: string): Promise<ContinueBook | null> {
+  const { data: rows } = await supabase
+    .from("reading_progress")
+    .select("book_id, page, paragraph_index, updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(5);
+  if (!rows || rows.length === 0) return null;
+
+  const { data: found } = await supabase
+    .from("books")
+    .select("id, title, user_id")
+    .in("id", rows.map((row) => row.book_id));
+
+  for (const row of rows) {
+    const book = found?.find((item) => item.id === row.book_id);
+    if (!book) continue;
+    return {
+      href: book.user_id === userId ? `/account/reader/${book.id}` : `/reader/${book.id}`,
+      title: book.title,
+      paragraph: (row.paragraph_index ?? ((row.page ?? 1) - 1) * 10) + 1,
+      updatedAt: row.updated_at,
+      coverKey: book.id,
+    };
+  }
+  return null;
+}
 
 function ChevronIcon({ up }: { up: boolean }) {
   return (
@@ -67,7 +103,7 @@ export default function AccountPage() {
   const [loading, setLoading] = useState(true);
   const [books, setBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(true);
-
+  const [continueBook, setContinueBook] = useState<ContinueBook | null>(null);
   // Upload text section
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverInputRef = useRef<HTMLInputElement>(null);
@@ -104,6 +140,8 @@ export default function AccountPage() {
       if (!booksError && booksData) {
         setBooks(booksData);
       }
+          // Most recently read book (own or public) for the "Continue reading" card
+      setContinueBook(await fetchContinueBook(data.session.user.id));
       setBooksLoading(false);
     }
 
@@ -768,6 +806,37 @@ const handleReadOriginal = async (bookId: string) => {
               </div>
             )}
           </section>
+
+                    {continueBook && !booksLoading && (
+            <section className="mb-8">
+              <a
+                href={continueBook.href}
+                className="flex items-center gap-4 rounded-lg border border-[#e7e5e4] bg-white p-4 transition-colors hover:bg-[#f9f9f9]"
+              >
+                <div
+                  className={`flex h-24 w-16 shrink-0 items-center justify-center rounded p-1.5 text-center ${COVER_COLORS[continueBook.coverKey.charCodeAt(0) % COVER_COLORS.length]}`}
+                >
+                  <span className="line-clamp-4 text-[10px] font-medium leading-snug text-[#78716c]">
+                    {continueBook.title}
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#78716c]">
+                    Continue reading
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-base font-medium text-[#1a1a1a]">
+                    {continueBook.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#a8a29e]">
+                    Paragraph {continueBook.paragraph} · {formatDate(continueBook.updatedAt)}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#173f35] px-5 py-2 text-sm font-medium text-white">
+                  Continue
+                </span>
+              </a>
+            </section>
+          )}
 
           <section className="mb-8">
             <h2 className="mb-4 text-lg font-medium text-[#1a1a1a]">
