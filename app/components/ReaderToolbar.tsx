@@ -17,24 +17,28 @@ type ReaderToolbarProps = {
   initialParagraph: number;
   backgroundColor: string;
   onPositionChange: (index: number) => void;
+  // Set in the Pages mode: the bar then shows the page number instead of the paragraph position
+  page?: { current: number; total: number };
   children: ReactNode;
 };
 
-// Sticky bar of the Scroll mode: home link, book title, position in the book and the settings button.
-// It owns the "current paragraph" state, so scrolling never re-renders the whole book.
+// Sticky bar of the reader (both modes): home link, book title, position in the book and the settings button.
+// In the Scroll mode it owns the "current paragraph" state, so scrolling never re-renders the whole book.
 export default function ReaderToolbar({
   title,
   totalParagraphs,
   initialParagraph,
   backgroundColor,
   onPositionChange,
+  page,
   children,
 }: ReaderToolbarProps) {
+  const isPages = page !== undefined;
   const [current, setCurrent] = useState(initialParagraph);
   const barRef = useRef<HTMLDivElement>(null);
 
   // While the book is being aligned to a paragraph, scroll events must not be reported
-  const settlingRef = useRef(initialParagraph > 0);
+  const settlingRef = useRef(!isPages && initialParagraph > 0);
   const alignFrameRef = useRef(0);
 
   // Scroll so that the paragraph sits right under the bar.
@@ -69,7 +73,7 @@ export default function ReaderToolbar({
 
   // Open the book at the saved paragraph (runs once, when the Scroll mode appears)
   useLayoutEffect(() => {
-    if (initialParagraph > 0) alignTo(initialParagraph);
+    if (!isPages && initialParagraph > 0) alignTo(initialParagraph);
     return () => cancelAnimationFrame(alignFrameRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,6 +125,7 @@ export default function ReaderToolbar({
 
   // Find the paragraph at the top of the screen (just under the bar) and report it
   useEffect(() => {
+    if (isPages) return;
     let frame = 0;
 
     const update = (report: boolean) => {
@@ -152,21 +157,29 @@ export default function ReaderToolbar({
       window.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [onPositionChange]);
+  }, [onPositionChange, isPages]);
 
-  const percent =
-    totalParagraphs > 0 ? Math.round(((current + 1) / totalParagraphs) * 100) : 0;
+  const percent = isPages
+    ? Math.round((page.current / Math.max(page.total, 1)) * 100)
+    : totalParagraphs > 0
+      ? Math.round(((current + 1) / totalParagraphs) * 100)
+      : 0;
 
   return (
     <div
       ref={barRef}
-      className="sticky top-0 z-30 mb-4 flex items-center gap-3 border-b border-[#e0ddd6] py-2"
+      className="sticky top-0 z-30 mb-4 flex items-center gap-3 border-b border-[#e0ddd6]/60 py-1.5"
       style={{ backgroundColor, fontFamily: "system-ui, sans-serif" }}
     >
       <Link href="/" aria-label="Balaka home" className="shrink-0">
-        <img src="/logo-mark.png" alt="" width={28} height={28} className="h-7 w-7" />
+        <img src="/logo-mark.png" alt="" width={28} height={28} className="h-6 w-6 opacity-80" />
       </Link>
-      <p className="min-w-0 flex-1 truncate text-sm font-medium text-[#1a1a1a]">{title}</p>
+      <p className="min-w-0 flex-1 truncate text-[13px] text-[#78716c]">{title}</p>
+      {isPages ? (
+        <span className="shrink-0 px-1 text-xs tabular-nums text-[#57534e]">
+          Page {page.current} / {page.total}
+        </span>
+      ) : (
       <div ref={goRef} className="relative shrink-0">
         <button
           type="button"
@@ -226,6 +239,7 @@ export default function ReaderToolbar({
           </form>
         )}
       </div>
+      )}
       {children}
       {backTo !== null && !goOpen && (
         <div className="absolute left-0 top-full z-20 mt-2 flex items-center overflow-hidden rounded-full border border-[#d6d3d1] bg-white text-xs shadow-[0_2px_10px_rgba(0,0,0,0.12)]">

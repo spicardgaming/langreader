@@ -86,6 +86,8 @@ type ReaderProps = {
   startIndex?: number;
   initialParagraph: number;
   onPositionChange: (index: number) => void;
+  // Set in the Pages mode only: shown in the sticky bar as "Page X / Y"
+  pageInfo?: { current: number; total: number };
   settings: ReaderSettings;
   onSettingsChange: (patch: Partial<ReaderSettings>) => void;
   onSettingsReset: () => void;
@@ -374,7 +376,8 @@ export default function Reader({
   startIndex = 0,
   totalParagraphs,
     initialParagraph,
-  onPositionChange,
+    onPositionChange,
+  pageInfo,
   settings,
   onSettingsChange,
   onSettingsReset,
@@ -881,19 +884,19 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                     <h1 className="text-2xl font-normal leading-tight text-[#1a1a1a] sm:text-3xl">
             {title}
           </h1>
-                    {!isScroll && settingsControl}
+                    
         </header>
-                {isScroll && (
-          <ReaderToolbar
-            title={title}
-            totalParagraphs={totalParagraphs}
-            initialParagraph={initialParagraph}
-            backgroundColor={BACKGROUND_COLORS[settings.background]}
-            onPositionChange={onPositionChange}
-          >
-            {settingsControl}
-          </ReaderToolbar>
-        )}
+                        <ReaderToolbar
+          key={pageInfo ? "pages" : "scroll"}
+          title={title}
+          totalParagraphs={totalParagraphs}
+          initialParagraph={initialParagraph}
+          backgroundColor={BACKGROUND_COLORS[settings.background]}
+          onPositionChange={onPositionChange}
+          page={pageInfo}
+        >
+          {settingsControl}
+        </ReaderToolbar>
 
         <div
         className="flex flex-col rounded-[15px] border-x border-[#e0ddd6] bg-white/70 px-3 py-4 sm:px-5 sm:py-6"

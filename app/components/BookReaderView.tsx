@@ -218,6 +218,7 @@ export default function BookReaderView({
         totalParagraphs={allParagraphs.length}
         initialParagraph={positionRef.current}
         onPositionChange={handlePositionChange}
+        pageInfo={isScroll ? undefined : { current: activePage, total: totalPages }}
         settings={settings}
         onSettingsChange={handleSettingsChange}
         onSettingsReset={resetSettings}
