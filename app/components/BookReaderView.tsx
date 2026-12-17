@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import Pagination from "@/app/components/Pagination";
+import PageTurner from "@/app/components/PageTurner";
 import Reader from "@/app/components/Reader";
 import {
   useReaderSettings,
@@ -223,18 +223,13 @@ export default function BookReaderView({
         onSettingsChange={handleSettingsChange}
         onSettingsReset={resetSettings}
       />
-      {totalPages > 1 && !isScroll && (
-        <div className="mt-6 flex flex-col items-center gap-3">
-          <p className="text-sm text-[#78716c]">
-            Page {activePage} of {totalPages}
-          </p>
-          <Pagination
-            current={activePage}
-            total={totalPages}
-            onChange={handlePageChange}
-            ariaLabel="Book pages"
-          />
-        </div>
+            {totalPages > 1 && !isScroll && (
+        <PageTurner
+          current={activePage}
+          total={totalPages}
+          onChange={handlePageChange}
+          ariaLabel="Book pages"
+        />
       )}
     </>
   );

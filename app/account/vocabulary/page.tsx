@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AccountTabs from "@/app/components/AccountTabs";
-import Pagination from "@/app/components/Pagination";
+import PageTurner from "@/app/components/PageTurner";
 import "./vocabulary.css";
 
 type Card = {
@@ -770,12 +770,11 @@ export default function VocabularyPage() {
             )}
 
             {totalPages > 1 && (
-              <Pagination
+              <PageTurner
                 current={safePage}
                 total={totalPages}
                 onChange={handlePageChange}
                 ariaLabel="Vocabulary pages"
-                className="mt-6"
               />
             )}
           </main>
