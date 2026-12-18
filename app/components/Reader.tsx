@@ -879,7 +879,12 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
       onTouchEnd={handleTouchEnd}
     >
 
-      <article ref={articleRef} className="mx-auto w-full max-w-[700px]" data-reader-container>
+            <article
+        ref={articleRef}
+        className="mx-auto w-full"
+        style={{ maxWidth: settings.columnWidth }}
+        data-reader-container
+      >
               <header className="mb-6 flex items-start justify-between gap-4 border-b border-[#e0ddd6] pb-4 sm:mb-10 sm:pb-6">
                     <h1 className="text-2xl font-normal leading-tight text-[#1a1a1a] sm:text-3xl">
             {title}
@@ -923,7 +928,12 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                 <p
                   data-paragraph
                   className="order-3 col-span-2 min-w-0 text-[#333] sm:order-2 sm:col-span-1"
-                  style={{ fontSize: settings.fontSize, lineHeight: settings.lineHeight }}
+                   style={{
+                    fontSize: settings.fontSize,
+                    lineHeight: settings.lineHeight,
+                    letterSpacing: `${settings.letterSpacing}em`,
+                    wordSpacing: `${settings.wordSpacing}em`,
+                  }}
                 >
                   {text}
                 </p>

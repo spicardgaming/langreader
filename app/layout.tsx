@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import {
+  Geist,
+  Geist_Mono,
+  IBM_Plex_Sans,
+  Roboto_Flex,
+  Roboto_Serif,
+} from "next/font/google";
 import "./globals.css";
 import SiteShell from "./components/SiteShell";
 
@@ -11,6 +17,31 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+});
+
+// Reader fonts (chosen in the reading settings). preload: false means the page does not
+// fetch them up front: the browser downloads a font file only when the reader uses that font.
+// next/font needs every option written as a literal, so the subsets are repeated on purpose.
+const plexSans = IBM_Plex_Sans({
+  variable: "--font-plex-sans",
+  weight: ["400"],
+  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  display: "swap",
+  preload: false,
+});
+
+const robotoFlex = Roboto_Flex({
+  variable: "--font-roboto-flex",
+  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  display: "swap",
+  preload: false,
+});
+
+const robotoSerif = Roboto_Serif({
+  variable: "--font-roboto-serif",
+  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -26,7 +57,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${plexSans.variable} ${robotoFlex.variable} ${robotoSerif.variable} h-full antialiased`}
     >
       {/* suppressHydrationWarning: browser extensions (e.g. Grammarly) add attributes to <body> before hydration */}
       <body

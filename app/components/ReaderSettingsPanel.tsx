@@ -3,11 +3,15 @@
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import {
   BACKGROUND_COLORS,
+  COLUMN_WIDTH_OPTIONS,
+  FONT_OPTIONS,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
-  FONT_STACKS,
+  LETTER_SPACING_OPTIONS,
   LINE_HEIGHT_OPTIONS,
   PARAGRAPH_GAP_OPTIONS,
+  WORD_SPACING_OPTIONS,
+  type FontFamilyOption,
   type ReaderSettings,
 } from "@/app/components/useReaderSettings";
 
@@ -47,9 +51,48 @@ function OptionButton({
   );
 }
 
-function Section({ label, children }: { label: string; children: ReactNode }) {
+// 16 px text on purpose: iPhone Safari zooms the page when a smaller field is focused
+function SelectField<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { label: string; value: T }[];
+  onChange: (value: T) => void;
+}) {
   return (
-    <div className="mt-3 md:mt-5">
+    <select
+      aria-label={label}
+      value={String(value)}
+      onChange={(e) => {
+        const option = options.find((o) => String(o.value) === e.target.value);
+        if (option) onChange(option.value);
+      }}
+      className="w-full rounded-md border border-[#d6d3d1] bg-white px-2 py-1.5 text-base text-[#2c2c2c] md:py-2 md:text-sm"
+    >
+      {options.map((option) => (
+        <option key={String(option.value)} value={String(option.value)}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Section({
+  label,
+  className = "",
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={`mt-3 md:mt-5 ${className}`}>
       <p className="mb-1.5 text-xs md:mb-2 font-semibold uppercase tracking-wide text-[#78716c]">
         {label}
       </p>
@@ -136,22 +179,12 @@ export default function ReaderSettingsPanel({
         </Section>
 
         <Section label="Font">
-          <div className="flex gap-2">
-            <OptionButton
-              selected={settings.fontFamily === "serif"}
-              onClick={() => onChange({ fontFamily: "serif" })}
-              style={{ fontFamily: FONT_STACKS.serif }}
-            >
-              Serif
-            </OptionButton>
-            <OptionButton
-              selected={settings.fontFamily === "sans"}
-              onClick={() => onChange({ fontFamily: "sans" })}
-              style={{ fontFamily: FONT_STACKS.sans }}
-            >
-              Sans
-            </OptionButton>
-          </div>
+          <SelectField<FontFamilyOption>
+            label="Font"
+            value={settings.fontFamily}
+            options={FONT_OPTIONS}
+            onChange={(fontFamily) => onChange({ fontFamily })}
+          />
         </Section>
 
         </div>
@@ -194,6 +227,41 @@ export default function ReaderSettingsPanel({
                 key={option.value}
                 selected={settings.paragraphGap === option.value}
                 onClick={() => onChange({ paragraphGap: option.value })}
+              >
+                {option.label}
+              </OptionButton>
+            ))}
+          </div>
+        </Section>
+
+        <div className="grid grid-cols-2 gap-x-3 md:grid-cols-1">
+          <Section label="Letter spacing">
+            <SelectField
+              label="Letter spacing"
+              value={settings.letterSpacing}
+              options={LETTER_SPACING_OPTIONS}
+              onChange={(letterSpacing) => onChange({ letterSpacing })}
+            />
+          </Section>
+
+          <Section label="Word spacing">
+            <SelectField
+              label="Word spacing"
+              value={settings.wordSpacing}
+              options={WORD_SPACING_OPTIONS}
+              onChange={(wordSpacing) => onChange({ wordSpacing })}
+            />
+          </Section>
+        </div>
+
+        {/* A phone screen is narrower than any column, so the setting only matters from tablets up */}
+        <Section label="Column width" className="hidden md:block">
+          <div className="flex gap-2">
+            {COLUMN_WIDTH_OPTIONS.map((option) => (
+              <OptionButton
+                key={option.value}
+                selected={settings.columnWidth === option.value}
+                onClick={() => onChange({ columnWidth: option.value })}
               >
                 {option.label}
               </OptionButton>

@@ -2,7 +2,33 @@
 
 import { useCallback, useState } from "react";
 
-export type FontFamilyOption = "serif" | "sans";
+// The three web fonts are loaded in app/layout.tsx (next/font) and exposed as CSS variables.
+// A font file is downloaded only when its font is actually used on the page.
+export const FONT_OPTIONS = [
+  { value: "serif", label: "Georgia", stack: "Georgia, 'Times New Roman', serif" },
+  {
+    value: "sans",
+    label: "System sans",
+    stack: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+  },
+  {
+    value: "plex",
+    label: "IBM Plex Sans",
+    stack: "var(--font-plex-sans), system-ui, sans-serif",
+  },
+  {
+    value: "flex",
+    label: "Roboto Flex",
+    stack: "var(--font-roboto-flex), system-ui, sans-serif",
+  },
+  {
+    value: "robotoSerif",
+    label: "Roboto Serif",
+    stack: "var(--font-roboto-serif), Georgia, serif",
+  },
+] as const;
+
+export type FontFamilyOption = (typeof FONT_OPTIONS)[number]["value"];
 export type BackgroundOption = "paper" | "calm";
 export type ReadingModeOption = "pages" | "scroll";
 
@@ -11,6 +37,9 @@ export type ReaderSettings = {
   fontSize: number;
   lineHeight: number;
   paragraphGap: number;
+  letterSpacing: number; // em
+  wordSpacing: number; // em
+  columnWidth: number; // px, maximum width of the text column
   background: BackgroundOption;
   readingMode: ReadingModeOption;
 };
@@ -20,6 +49,9 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   fontSize: 18,
   lineHeight: 1.75,
   paragraphGap: 24,
+  letterSpacing: 0,
+  wordSpacing: 0,
+  columnWidth: 700,
   background: "paper",
   readingMode: "pages",
 };
@@ -27,10 +59,9 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
 export const FONT_SIZE_MIN = 14;
 export const FONT_SIZE_MAX = 28;
 
-export const FONT_STACKS: Record<FontFamilyOption, string> = {
-  serif: "Georgia, 'Times New Roman', serif",
-  sans: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
-};
+export const FONT_STACKS = Object.fromEntries(
+  FONT_OPTIONS.map((option) => [option.value, option.stack]),
+) as Record<FontFamilyOption, string>;
 
 export const BACKGROUND_COLORS: Record<BackgroundOption, string> = {
   paper: "#f7f5f0",
@@ -51,7 +82,38 @@ export const PARAGRAPH_GAP_OPTIONS = [
   { label: "Extra", value: 48 },
 ];
 
+export const LETTER_SPACING_OPTIONS = [
+  { label: "Normal", value: 0 },
+  { label: "Wide", value: 0.02 },
+  { label: "Wider", value: 0.04 },
+];
+
+export const WORD_SPACING_OPTIONS = [
+  { label: "Normal", value: 0 },
+  { label: "Wide", value: 0.1 },
+  { label: "Wider", value: 0.2 },
+];
+
+export const COLUMN_WIDTH_OPTIONS = [
+  { label: "Narrow", value: 560 },
+  { label: "Medium", value: 700 },
+  { label: "Wide", value: 860 },
+];
+
 const STORAGE_KEY = "balaka_reader_settings";
+
+function isFontFamily(value: unknown): value is FontFamilyOption {
+  return FONT_OPTIONS.some((option) => option.value === value);
+}
+
+// Returns the saved number only if it is one of the allowed option values
+function pickOption(
+  value: unknown,
+  options: { value: number }[],
+  fallback: number,
+): number {
+  return typeof value === "number" && options.some((o) => o.value === value) ? value : fallback;
+}
 
 // Reads saved settings and falls back to defaults for any missing or invalid value
 function loadSettings(): ReaderSettings {
@@ -64,24 +126,34 @@ function loadSettings(): ReaderSettings {
     }
     const p = parsed as Record<string, unknown>;
     return {
-      fontFamily:
-        p.fontFamily === "serif" || p.fontFamily === "sans"
-          ? p.fontFamily
-          : DEFAULT_READER_SETTINGS.fontFamily,
+      fontFamily: isFontFamily(p.fontFamily)
+        ? p.fontFamily
+        : DEFAULT_READER_SETTINGS.fontFamily,
       fontSize:
         typeof p.fontSize === "number" && Number.isFinite(p.fontSize)
           ? Math.min(Math.max(Math.round(p.fontSize), FONT_SIZE_MIN), FONT_SIZE_MAX)
           : DEFAULT_READER_SETTINGS.fontSize,
-      lineHeight:
-        typeof p.lineHeight === "number" &&
-        LINE_HEIGHT_OPTIONS.some((o) => o.value === p.lineHeight)
-          ? p.lineHeight
-          : DEFAULT_READER_SETTINGS.lineHeight,
-      paragraphGap:
-        typeof p.paragraphGap === "number" &&
-        PARAGRAPH_GAP_OPTIONS.some((o) => o.value === p.paragraphGap)
-          ? p.paragraphGap
-          : DEFAULT_READER_SETTINGS.paragraphGap,
+      lineHeight: pickOption(p.lineHeight, LINE_HEIGHT_OPTIONS, DEFAULT_READER_SETTINGS.lineHeight),
+      paragraphGap: pickOption(
+        p.paragraphGap,
+        PARAGRAPH_GAP_OPTIONS,
+        DEFAULT_READER_SETTINGS.paragraphGap,
+      ),
+      letterSpacing: pickOption(
+        p.letterSpacing,
+        LETTER_SPACING_OPTIONS,
+        DEFAULT_READER_SETTINGS.letterSpacing,
+      ),
+      wordSpacing: pickOption(
+        p.wordSpacing,
+        WORD_SPACING_OPTIONS,
+        DEFAULT_READER_SETTINGS.wordSpacing,
+      ),
+      columnWidth: pickOption(
+        p.columnWidth,
+        COLUMN_WIDTH_OPTIONS,
+        DEFAULT_READER_SETTINGS.columnWidth,
+      ),
       background:
         p.background === "paper" || p.background === "calm"
           ? p.background
