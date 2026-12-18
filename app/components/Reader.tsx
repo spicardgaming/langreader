@@ -14,6 +14,8 @@ import ReaderSettingsPanel from "@/app/components/ReaderSettingsPanel";
 import {
   BACKGROUND_COLORS,
   FONT_STACKS,
+  resolveFontFamily,
+  supportsLetterSpacing,
   type ReaderSettings,
 } from "@/app/components/useReaderSettings";
 
@@ -864,6 +866,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
         settings={settings}
         onChange={onSettingsChange}
         onReset={onSettingsReset}
+        bookLanguage={bookLanguage}
       />
     </div>
   );
@@ -873,7 +876,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
       ref={pageRef}
       className="relative min-h-full px-2 pt-4 text-[#2c2c2c] sm:px-4 sm:pt-12"
       style={{
-        fontFamily: FONT_STACKS[settings.fontFamily],
+                fontFamily: FONT_STACKS[resolveFontFamily(settings.fontFamily, bookLanguage)],
       }}
       onMouseUp={handleMouseUp}
       onTouchEnd={handleTouchEnd}
@@ -931,7 +934,9 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                    style={{
                     fontSize: settings.fontSize,
                     lineHeight: settings.lineHeight,
-                    letterSpacing: `${settings.letterSpacing}em`,
+                    letterSpacing: supportsLetterSpacing(bookLanguage)
+                      ? `${settings.letterSpacing}em`
+                      : undefined,
                     wordSpacing: `${settings.wordSpacing}em`,
                   }}
                 >

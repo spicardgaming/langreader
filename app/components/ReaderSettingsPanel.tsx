@@ -4,13 +4,15 @@ import { useEffect, type CSSProperties, type ReactNode } from "react";
 import {
   BACKGROUND_COLORS,
   COLUMN_WIDTH_OPTIONS,
-  FONT_OPTIONS,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   LETTER_SPACING_OPTIONS,
   LINE_HEIGHT_OPTIONS,
   PARAGRAPH_GAP_OPTIONS,
   WORD_SPACING_OPTIONS,
+  fontsForLanguage,
+  resolveFontFamily,
+  supportsLetterSpacing,
   type FontFamilyOption,
   type ReaderSettings,
 } from "@/app/components/useReaderSettings";
@@ -21,6 +23,8 @@ type ReaderSettingsPanelProps = {
   settings: ReaderSettings;
   onChange: (patch: Partial<ReaderSettings>) => void;
   onReset: () => void;
+  // Language code of the book: decides which fonts and spacing options make sense
+  bookLanguage: string;
 };
 
 function OptionButton({
@@ -108,6 +112,7 @@ export default function ReaderSettingsPanel({
   settings,
   onChange,
   onReset,
+  bookLanguage,
 }: ReaderSettingsPanelProps) {
   useEffect(() => {
     if (!open) return;
@@ -181,8 +186,8 @@ export default function ReaderSettingsPanel({
         <Section label="Font">
           <SelectField<FontFamilyOption>
             label="Font"
-            value={settings.fontFamily}
-            options={FONT_OPTIONS}
+            value={resolveFontFamily(settings.fontFamily, bookLanguage)}
+            options={fontsForLanguage(bookLanguage)}
             onChange={(fontFamily) => onChange({ fontFamily })}
           />
         </Section>
@@ -235,14 +240,16 @@ export default function ReaderSettingsPanel({
         </Section>
 
         <div className="grid grid-cols-2 gap-x-3 md:grid-cols-1">
-          <Section label="Letter spacing">
-            <SelectField
-              label="Letter spacing"
-              value={settings.letterSpacing}
-              options={LETTER_SPACING_OPTIONS}
-              onChange={(letterSpacing) => onChange({ letterSpacing })}
-            />
-          </Section>
+          {supportsLetterSpacing(bookLanguage) && (
+            <Section label="Letter spacing">
+              <SelectField
+                label="Letter spacing"
+                value={settings.letterSpacing}
+                options={LETTER_SPACING_OPTIONS}
+                onChange={(letterSpacing) => onChange({ letterSpacing })}
+              />
+            </Section>
+          )}
 
           <Section label="Word spacing">
             <SelectField

@@ -4,27 +4,38 @@ import { useCallback, useState } from "react";
 
 // The three web fonts are loaded in app/layout.tsx (next/font) and exposed as CSS variables.
 // A font file is downloaded only when its font is actually used on the page.
+// "scripts" lists the writing systems a font covers; the two system fonts cover everything
+// because the device falls back to its own font for any script.
 export const FONT_OPTIONS = [
-  { value: "serif", label: "Georgia", stack: "Georgia, 'Times New Roman', serif" },
+  {
+    value: "serif",
+    label: "Georgia",
+    stack: "Georgia, 'Times New Roman', serif",
+    scripts: ["latin", "cyrillic", "greek", "other"],
+  },
   {
     value: "sans",
     label: "System sans",
     stack: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    scripts: ["latin", "cyrillic", "greek", "other"],
   },
   {
     value: "plex",
     label: "IBM Plex Sans",
     stack: "var(--font-plex-sans), system-ui, sans-serif",
+    scripts: ["latin", "cyrillic", "greek"],
   },
   {
     value: "flex",
     label: "Roboto Flex",
     stack: "var(--font-roboto-flex), system-ui, sans-serif",
+    scripts: ["latin", "cyrillic", "greek"],
   },
   {
     value: "robotoSerif",
     label: "Roboto Serif",
     stack: "var(--font-roboto-serif), Georgia, serif",
+    scripts: ["latin", "cyrillic"],
   },
 ] as const;
 
@@ -101,6 +112,47 @@ export const COLUMN_WIDTH_OPTIONS = [
 ];
 
 const STORAGE_KEY = "balaka_reader_settings";
+
+// Book language (code from the language list) -> writing system.
+// Latin is the default; the web fonts have no glyphs for the "other" scripts.
+const CYRILLIC_LANGUAGES = ["ru", "uk", "bg", "sr"];
+const GREEK_LANGUAGES = ["el"];
+const OTHER_SCRIPT_LANGUAGES = [
+  "zh", "ja", "ko", "ar", "hi", "bn", "th", "fa", "he", "ur", "ka", "hy",
+];
+// Arabic script joins its letters: extra space between letters would break the words apart
+const ARABIC_SCRIPT_LANGUAGES = ["ar", "fa", "ur"];
+
+type Script = "latin" | "cyrillic" | "greek" | "other";
+
+function scriptOfLanguage(language: string): Script {
+  if (CYRILLIC_LANGUAGES.includes(language)) return "cyrillic";
+  if (GREEK_LANGUAGES.includes(language)) return "greek";
+  if (OTHER_SCRIPT_LANGUAGES.includes(language)) return "other";
+  return "latin";
+}
+
+// Fonts that can show this book's script
+export function fontsForLanguage(language: string) {
+  const script = scriptOfLanguage(language);
+  return FONT_OPTIONS.filter((option) =>
+    (option.scripts as readonly Script[]).includes(script),
+  );
+}
+
+// The chosen font, or Georgia when the chosen one cannot show this book's script
+export function resolveFontFamily(
+  selected: FontFamilyOption,
+  language: string,
+): FontFamilyOption {
+  return fontsForLanguage(language).some((option) => option.value === selected)
+    ? selected
+    : DEFAULT_READER_SETTINGS.fontFamily;
+}
+
+export function supportsLetterSpacing(language: string): boolean {
+  return !ARABIC_SCRIPT_LANGUAGES.includes(language);
+}
 
 function isFontFamily(value: unknown): value is FontFamilyOption {
   return FONT_OPTIONS.some((option) => option.value === value);

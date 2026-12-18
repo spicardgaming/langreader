@@ -25,21 +25,21 @@ const geistMono = Geist_Mono({
 const plexSans = IBM_Plex_Sans({
   variable: "--font-plex-sans",
   weight: ["400"],
-  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  subsets: ["latin", "latin-ext", "cyrillic", "greek", "vietnamese"],
   display: "swap",
   preload: false,
 });
 
 const robotoFlex = Roboto_Flex({
   variable: "--font-roboto-flex",
-  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  subsets: ["latin", "latin-ext", "cyrillic", "greek", "vietnamese"],
   display: "swap",
   preload: false,
 });
 
 const robotoSerif = Roboto_Serif({
   variable: "--font-roboto-serif",
-  subsets: ["latin", "latin-ext", "cyrillic", "greek"],
+  subsets: ["latin", "latin-ext", "cyrillic", "vietnamese"],
   display: "swap",
   preload: false,
 });
