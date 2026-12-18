@@ -117,12 +117,13 @@ export default function TermsOfServicePage() {
           </p>
           <p>
             If you&apos;re a consumer in the EU/EEA, you have a statutory right to withdraw from
-            a purchase within 14 days. Because the Service is digital content supplied to you
-            immediately, by starting to use your paid subscription during that period, you ask us
-            to begin providing it straight away and acknowledge you may lose the right of
-            withdrawal once the service has been fully provided. Nothing in these Terms limits
-            any right you have under mandatory consumer law. If you believe you&apos;ve been
-            charged in error, please contact us and we&apos;ll try to put it right.
+            a purchase within 14 days. When you subscribe, you confirm with a separate checkbox
+            at checkout that you want access to start immediately. If you withdraw within the 14
+            days, you pay a proportionate amount for the access you have already used, and once
+            the service has been fully provided you lose the right of withdrawal. Nothing in
+            these Terms limits any right you have under mandatory consumer law. To withdraw, or
+            if you believe you&apos;ve been charged in error, please contact us and we&apos;ll
+            try to put it right.
           </p>
         </section>
 
