@@ -20,9 +20,6 @@ type Book = {
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
 const BOOK_LIST_COLUMNS = "id, title, status, type, created_at, progress, source_path, has_text";
-
-// Stop polling a stuck book after this long, so a hung job can't poll forever.
-const MAX_POLL_MS = 30 * 60 * 1000;
 type ContinueBook = {
   href: string;
   title: string;
@@ -166,18 +163,14 @@ export default function AccountPage() {
     .join(',');
 
   // Poll only status/progress of processing books (a few bytes each), never the text.
-  // Paused while the tab is hidden; stops after MAX_POLL_MS.
+  // Paused while the tab is hidden. Polling ends when the book leaves processing:
+  // the processing server marks stuck books as error, so it can't run forever.
   useEffect(() => {
     if (!processingKey || !userId) return;
     const ids = processingKey.split(',');
-    const startedAt = Date.now();
 
     const poll = async () => {
       if (document.visibilityState !== 'visible') return;
-      if (Date.now() - startedAt > MAX_POLL_MS) {
-        clearInterval(interval);
-        return;
-      }
       const { data } = await supabase
         .from('books')
         .select('id, status, progress')
