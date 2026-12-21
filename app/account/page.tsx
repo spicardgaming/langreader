@@ -14,8 +14,15 @@ type Book = {
   created_at: string;
   progress: number;
   source_path?: string | null;
-    original_text?: string | null;
+  has_text?: boolean | null;
 };
+
+// Columns for the books list. Never select the book text here: it can be megabytes per book.
+// has_text is a generated column in Supabase (true when original_text is not empty).
+const BOOK_LIST_COLUMNS = "id, title, status, type, created_at, progress, source_path, has_text";
+
+// Stop polling a stuck book after this long, so a hung job can't poll forever.
+const MAX_POLL_MS = 30 * 60 * 1000;
 type ContinueBook = {
   href: string;
   title: string;
@@ -133,7 +140,7 @@ export default function AccountPage() {
       // Load user books
       const { data: booksData, error: booksError } = await supabase
         .from("books")
-        .select("*")
+        .select(BOOK_LIST_COLUMNS)
         .eq("user_id", data.session.user.id)
         .order("created_at", { ascending: false });
 
@@ -152,21 +159,56 @@ export default function AccountPage() {
   }, [router]);
 
  
-    useEffect(() => {
-    const hasProcessing = books.some(b => b.status === 'processing' || b.status === 'extracting');
-    if (!hasProcessing || !userId) return;
+  // Ids of books being processed; the polling effect restarts only when this set changes
+  const processingKey = books
+    .filter(b => b.status === 'processing' || b.status === 'extracting')
+    .map(b => b.id)
+    .join(',');
 
-    const interval = setInterval(async () => {
-       const { data } = await supabase
+  // Poll only status/progress of processing books (a few bytes each), never the text.
+  // Paused while the tab is hidden; stops after MAX_POLL_MS.
+  useEffect(() => {
+    if (!processingKey || !userId) return;
+    const ids = processingKey.split(',');
+    const startedAt = Date.now();
+
+    const poll = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - startedAt > MAX_POLL_MS) {
+        clearInterval(interval);
+        return;
+      }
+      const { data } = await supabase
         .from('books')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-      if (data) setBooks(data);
-    }, 10000);
+        .select('id, status, progress')
+        .in('id', ids);
+      if (!data) return;
 
-    return () => clearInterval(interval);
-  }, [books, userId]);
+      const changed = data.some(row => row.status !== 'processing' && row.status !== 'extracting');
+      if (changed) {
+        // A book finished or failed: reload the list once (still without text)
+        await loadBooks();
+      } else {
+        setBooks(prev => prev.map(book => {
+          const row = data.find(r => r.id === book.id);
+          return row ? { ...book, progress: row.progress } : book;
+        }));
+      }
+    };
+
+    const interval = setInterval(poll, 10000);
+    // Check right away when the user comes back to the tab
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [processingKey, userId]);
 
   const loadBooks = async () => {
 
@@ -175,7 +217,7 @@ export default function AccountPage() {
     
     const { data: booksData, error: booksError } = await supabase
       .from("books")
-      .select("*")
+      .select(BOOK_LIST_COLUMNS)
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
 
@@ -902,7 +944,7 @@ const handleReadOriginal = async (bookId: string) => {
                        {book.status === 'error' && (
                         <div className="flex flex-col gap-1">
                           <span className="text-xs font-medium text-[#dc2626]">Error</span>
-                          {book.source_path && !book.original_text ? (
+                          {book.source_path && !book.has_text ? (
                             <button onClick={() => handleRetryExtraction(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry extraction</button>
                           ) : book.type === 'original' ? (
                             <>
