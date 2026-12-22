@@ -230,6 +230,7 @@ export async function POST(request: NextRequest) {
   const prompt = isParagraph
     ? `You are helping a ${targetLanguage} speaker learn ${sourceLanguage}.
 Translate the following ${sourceLanguage} paragraph into ${targetLanguage} completely. Do not shorten, summarize, or omit any part of the text.
+If the paragraph has several lines (for example dialogue lines), keep the same lines: translate each line on its own line, separated by "\\n" in the JSON string.
 
 Paragraph:
 "${word}"

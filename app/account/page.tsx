@@ -18,24 +18,28 @@ type Book = {
   error_message?: string | null;
   parts_total?: number | null;
   parts_done?: number | null;
+  parts_reused?: number | null;
   processing_started_at?: string | null;
 };
 
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
 const BOOK_LIST_COLUMNS =
-  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, processing_started_at";
+  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, parts_reused, processing_started_at";
 
 // Status line of a book being processed: queue, start, then "Part 12 of 40 · about 3 min left".
-// The estimate uses the real speed so far (parts are processed several at a time on the server).
+// The estimate uses the real speed so far (parts are processed several at a time on the server);
+// parts reused from an earlier attempt (after Retry) are shown in the count but not used for the speed.
 function processingLabel(book: Book): string {
   if (!book.processing_started_at) return 'In queue…';
   const total = book.parts_total ?? 0;
   const done = book.parts_done ?? 0;
+  const reused = book.parts_reused ?? 0;
   if (!total || done === 0) return 'Starting…';
   if (done >= total) return 'Finishing…';
+  if (done <= reused) return `Part ${done} of ${total} · continuing…`;
   const elapsed = Date.now() - new Date(book.processing_started_at).getTime();
-  const remainingMs = (elapsed / done) * (total - done);
+  const remainingMs = (elapsed / (done - reused)) * (total - done);
   const minutes = Math.ceil(remainingMs / 60000);
   const eta = minutes <= 1 ? 'less than a minute left' : `about ${minutes} min left`;
   return `Part ${done} of ${total} · ${eta}`;
@@ -196,7 +200,7 @@ export default function AccountPage() {
       if (document.visibilityState !== 'visible') return;
       const { data } = await supabase
         .from('books')
-        .select('id, status, progress, parts_total, parts_done, processing_started_at')
+        .select('id, status, progress, parts_total, parts_done, parts_reused, processing_started_at')
         .in('id', ids);
       if (!data) return;
 
@@ -261,7 +265,7 @@ export default function AccountPage() {
     setBooks(prevBooks =>
       prevBooks.map(book =>
         book.id === bookId
-          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null }
+          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null, parts_reused: null }
           : book
       )
     );
@@ -600,7 +604,7 @@ const handleReadOriginal = async (bookId: string) => {
     setBooks(prevBooks =>
       prevBooks.map(book =>
         book.id === bookId
-          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null }
+          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null, parts_reused: null }
           : book
       )
     );

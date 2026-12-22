@@ -105,8 +105,10 @@ const TRANSLATE_ERROR =
 const PARAGRAPH_TRANSLATIONS_STORAGE_KEY = "paragraph_translations";
 const PARAGRAPH_CACHE_KEY_LENGTH = 50;
 
+// The length is part of the key: a dialogue block starts like its first line,
+// so the start alone would show the old translation of that single line
 function getParagraphCacheKey(text: string): string {
-  return text.slice(0, PARAGRAPH_CACHE_KEY_LENGTH);
+  return `${text.length}:${text.slice(0, PARAGRAPH_CACHE_KEY_LENGTH)}`;
 }
 
 function loadParagraphTranslationsFromStorage(): Record<string, string> {
@@ -930,7 +932,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                 </span>
                 <p
                   data-paragraph
-                  className="order-3 col-span-2 min-w-0 text-[#333] sm:order-2 sm:col-span-1"
+                  className="order-3 col-span-2 min-w-0 whitespace-pre-line text-[#333] sm:order-2 sm:col-span-1"
                    style={{
                     fontSize: settings.fontSize,
                     lineHeight: settings.lineHeight,
@@ -968,7 +970,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
                     ) : null}
                     {paragraphTranslationCache[cacheKey] !== undefined ? (
                       <div
-                        className="mt-2 rounded-md bg-[#f0eeea] px-4 py-3 text-[#444]"
+                        className="mt-2 whitespace-pre-line rounded-md bg-[#f0eeea] px-4 py-3 text-[#444]"
                         style={{
                           fontFamily: "system-ui, sans-serif",
                           fontSize: Math.round(settings.fontSize * 0.9),

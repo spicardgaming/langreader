@@ -21,11 +21,48 @@ type BookReaderViewProps = {
   userId: string | null;
 };
 
+// Short dialogue lines in a row form one block: one number and one translate button,
+// each line still on its own line inside the block (joined with "\n", shown with pre-line).
+// A dialogue line starts with a dash (Spanish, Russian…) or an opening quote (English…).
+const DIALOGUE_START = /^[—–―"“«„]/;
+const DIALOGUE_LINE_MAX_CHARS = 250; // a longer line is a paragraph of its own
+const DIALOGUE_BLOCK_MAX_CHARS = 700; // keeps a block easy to read and to translate
+const DIALOGUE_BLOCK_MAX_LINES = 6;
+
+function groupDialogue(paragraphs: string[]): string[] {
+  const result: string[] = [];
+  let block: string[] = [];
+  let blockLength = 0;
+  const flush = () => {
+    if (block.length > 0) result.push(block.join("\n"));
+    block = [];
+    blockLength = 0;
+  };
+
+  for (const paragraph of paragraphs) {
+    const isShortDialogue =
+      DIALOGUE_START.test(paragraph) && paragraph.length <= DIALOGUE_LINE_MAX_CHARS;
+    if (!isShortDialogue) {
+      flush();
+      result.push(paragraph);
+      continue;
+    }
+    if (block.length >= DIALOGUE_BLOCK_MAX_LINES || blockLength + paragraph.length > DIALOGUE_BLOCK_MAX_CHARS) {
+      flush();
+    }
+    block.push(paragraph);
+    blockLength += paragraph.length;
+  }
+  flush();
+  return result;
+}
+
 function splitIntoParagraphs(text: string): string[] {
-  return text
+  const paragraphs = text
     .split(/\r?\n\r?\n|\r\r/)
     .map((p) => p.replace(/\r?\n/g, " ").trim())
     .filter((p) => p.length > 0);
+  return groupDialogue(paragraphs);
 }
 
 function pageOfParagraph(index: number): number {
