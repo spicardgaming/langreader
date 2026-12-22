@@ -70,6 +70,10 @@ export default function AuthPage() {
     const { data, error: signUpError } = await supabase.auth.signUp({
       email,
       password,
+      options: {
+        // The confirmation link opens the site the person signed up on (must be in Supabase Redirect URLs)
+        emailRedirectTo: window.location.origin + "/account",
+      },
     });
 
     setLoading(false);
