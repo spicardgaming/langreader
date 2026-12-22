@@ -15,11 +15,15 @@ type Book = {
   progress: number;
   source_path?: string | null;
   has_text?: boolean | null;
+  error_message?: string | null;
 };
 
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
-const BOOK_LIST_COLUMNS = "id, title, status, type, created_at, progress, source_path, has_text";
+const BOOK_LIST_COLUMNS = "id, title, status, type, created_at, progress, source_path, has_text, error_message";
+
+// Shown when the processing server can't be reached at all
+const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and press Retry.";
 type ContinueBook = {
   href: string;
   title: string;
@@ -220,6 +224,17 @@ export default function AccountPage() {
     setBooksLoading(false);
   };
 
+  // Shows a failed request on the book card with the server's explanation (no browser alert)
+  const markFailed = (bookId: string, message?: string) => {
+    setBooks(prevBooks =>
+      prevBooks.map(book =>
+        book.id === bookId
+          ? { ...book, status: 'error' as const, error_message: message || NETWORK_ERROR_MESSAGE }
+          : book
+      )
+    );
+  };
+
   const handleCreateRetelling = async (bookId: string) => {
     if (!userId) return;
 
@@ -234,20 +249,16 @@ export default function AccountPage() {
       const response = await callProcessingApi('retell', bookId);
 
       if (!response.ok) {
-        throw new Error('Failed to create retelling');
+        const result = await response.json().catch(() => ({}));
+        markFailed(bookId, result.error);
+        return;
       }
 
       // Reload books after success
       await loadBooks();
     } catch (error) {
       console.error('Error creating retelling:', error);
-      // Update status to error
-      setBooks(prevBooks => 
-        prevBooks.map(book => 
-          book.id === bookId ? { ...book, status: 'error' as const } : book
-        )
-      );
-      alert('Error, try again');
+      markFailed(bookId);
     }
   };
 
@@ -266,10 +277,11 @@ export default function AccountPage() {
 
     try {
       const response = await callProcessingApi('extract', bookId);
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        throw new Error(result.error || 'Failed to extract text');
+        markFailed(bookId, result.error);
+        return;
       }
 
       if (result.grace) {
@@ -279,12 +291,7 @@ export default function AccountPage() {
       await loadBooks();
     } catch (error) {
       console.error('Error extracting text:', error);
-      setBooks(prevBooks =>
-        prevBooks.map(book =>
-          book.id === bookId ? { ...book, status: 'error' as const } : book
-        )
-      );
-      alert('Error, try again');
+      markFailed(bookId);
     }
   };
 
@@ -578,18 +585,15 @@ const handleReadOriginal = async (bookId: string) => {
       const response = await callProcessingApi('format', bookId);
 
       if (!response.ok) {
-        throw new Error('Failed to format book');
+        const result = await response.json().catch(() => ({}));
+        markFailed(bookId, result.error);
+        return;
       }
 
       await loadBooks();
     } catch (error) {
       console.error('Error formatting book:', error);
-      setBooks(prevBooks =>
-        prevBooks.map(book =>
-          book.id === bookId ? { ...book, status: 'error' as const } : book
-        )
-      );
-      alert('Error, try again');
+      markFailed(bookId);
     }
   };
 
@@ -926,7 +930,7 @@ const handleReadOriginal = async (bookId: string) => {
                       {book.status === 'processing' && (
                         <>
                           <span className="text-xs text-[#78716c]">{(book.progress ?? 0) > 0 ? `Processing... ${book.progress}%` : 'Processing...'}</span>
-                          <span className="text-[10px] text-[#a8a29e] leading-snug">Large texts take time. Keep this tab open!</span>
+                          <span className="text-[10px] text-[#a8a29e] leading-snug">Large texts take time. You can close this page: processing continues.</span>
                         </>
                       )}
                       {book.status === 'done' && (
@@ -937,6 +941,9 @@ const handleReadOriginal = async (bookId: string) => {
                        {book.status === 'error' && (
                         <div className="flex flex-col gap-1">
                           <span className="text-xs font-medium text-[#dc2626]">Error</span>
+                          {book.error_message && (
+                            <span className="text-[10px] text-[#78716c] leading-snug">{book.error_message}</span>
+                          )}
                           {book.source_path && !book.has_text ? (
                             <button onClick={() => handleRetryExtraction(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry extraction</button>
                           ) : book.type === 'original' ? (
