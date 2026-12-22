@@ -16,11 +16,30 @@ type Book = {
   source_path?: string | null;
   has_text?: boolean | null;
   error_message?: string | null;
+  parts_total?: number | null;
+  parts_done?: number | null;
+  processing_started_at?: string | null;
 };
 
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
-const BOOK_LIST_COLUMNS = "id, title, status, type, created_at, progress, source_path, has_text, error_message";
+const BOOK_LIST_COLUMNS =
+  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, processing_started_at";
+
+// Status line of a book being processed: queue, start, then "Part 12 of 40 · about 3 min left".
+// The estimate uses the real speed so far (parts are processed several at a time on the server).
+function processingLabel(book: Book): string {
+  if (!book.processing_started_at) return 'In queue…';
+  const total = book.parts_total ?? 0;
+  const done = book.parts_done ?? 0;
+  if (!total || done === 0) return 'Starting…';
+  if (done >= total) return 'Finishing…';
+  const elapsed = Date.now() - new Date(book.processing_started_at).getTime();
+  const remainingMs = (elapsed / done) * (total - done);
+  const minutes = Math.ceil(remainingMs / 60000);
+  const eta = minutes <= 1 ? 'less than a minute left' : `about ${minutes} min left`;
+  return `Part ${done} of ${total} · ${eta}`;
+}
 
 // Shown when the processing server can't be reached at all
 const NETWORK_ERROR_MESSAGE = "Could not reach the server. Check your connection and press Retry.";
@@ -177,7 +196,7 @@ export default function AccountPage() {
       if (document.visibilityState !== 'visible') return;
       const { data } = await supabase
         .from('books')
-        .select('id, status, progress')
+        .select('id, status, progress, parts_total, parts_done, processing_started_at')
         .in('id', ids);
       if (!data) return;
 
@@ -188,7 +207,7 @@ export default function AccountPage() {
       } else {
         setBooks(prev => prev.map(book => {
           const row = data.find(r => r.id === book.id);
-          return row ? { ...book, progress: row.progress } : book;
+          return row ? { ...book, ...row } : book;
         }));
       }
     };
@@ -238,10 +257,12 @@ export default function AccountPage() {
   const handleCreateRetelling = async (bookId: string) => {
     if (!userId) return;
 
-    // Update local status to processing
-    setBooks(prevBooks => 
-      prevBooks.map(book => 
-        book.id === bookId ? { ...book, status: 'processing' as const } : book
+    // "Starting…" until the server answers (then the card shows the queue or the parts)
+    setBooks(prevBooks =>
+      prevBooks.map(book =>
+        book.id === bookId
+          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null }
+          : book
       )
     );
 
@@ -575,9 +596,12 @@ export default function AccountPage() {
 const handleReadOriginal = async (bookId: string) => {
     if (!userId) return;
 
+    // "Read original" never waits in a queue: show "Starting…" until the server answers
     setBooks(prevBooks =>
       prevBooks.map(book =>
-        book.id === bookId ? { ...book, status: 'processing' as const } : book
+        book.id === bookId
+          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null }
+          : book
       )
     );
 
@@ -929,8 +953,8 @@ const handleReadOriginal = async (bookId: string) => {
 
                       {book.status === 'processing' && (
                         <>
-                          <span className="text-xs text-[#78716c]">{(book.progress ?? 0) > 0 ? `Processing... ${book.progress}%` : 'Processing...'}</span>
-                          <span className="text-[10px] text-[#a8a29e] leading-snug">Large texts take time. You can close this page: processing continues.</span>
+                          <span className="text-xs text-[#78716c]">{processingLabel(book)}</span>
+                          <span className="text-[10px] text-[#a8a29e] leading-snug">You can close this page: processing continues.</span>
                         </>
                       )}
                       {book.status === 'done' && (
