@@ -40,6 +40,37 @@ async function scheduledChange(stripe: Stripe, subscription: Stripe.Subscription
   };
 }
 
+// Renewals charge the subscription's own payment method before the customer's default one.
+// Checkout stores the card on the subscription, while the portal's "update payment method"
+// changes the customer's default, so a new card would never be charged. Keep ONE card: the
+// customer's default (moved there from the subscription if needed), and no override on the subscription.
+async function useCustomerDefaultCard(stripe: Stripe, subscription: Stripe.Subscription): Promise<Stripe.Subscription> {
+  const override =
+    typeof subscription.default_payment_method === 'string'
+      ? subscription.default_payment_method
+      : subscription.default_payment_method?.id ?? null;
+  if (!override) return subscription;
+
+  const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id;
+  const customer = await stripe.customers.retrieve(customerId);
+  if (customer.deleted) return subscription;
+
+  const current = customer.invoice_settings?.default_payment_method;
+  const customerDefault = typeof current === 'string' ? current : current?.id ?? null;
+  // No customer default yet (right after checkout): the subscription's card becomes it
+  if (!customerDefault) {
+    await stripe.customers.update(customerId, { invoice_settings: { default_payment_method: override } });
+  }
+  // An empty string removes the subscription's own card, so the customer's default is used
+  try {
+    return await stripe.subscriptions.update(subscription.id, { default_payment_method: '' });
+  } catch (error) {
+    // Never fail the webhook for this: the page then shows the card that will really be charged
+    console.error('Could not remove the subscription card override:', error);
+    return subscription;
+  }
+}
+
 // Card shown on the account page ("Visa •••• 4242, expires 5/2027"). Saved here when the
 // subscription starts or the card changes, so the page itself never calls Stripe.
 // Stripe never gives us the full card number: only brand, last 4 digits and expiry.
@@ -108,7 +139,10 @@ export async function POST(request: NextRequest) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
           );
 
-          const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+          const subscription = await useCustomerDefaultCard(
+            stripe,
+            await stripe.subscriptions.retrieve(session.subscription as string)
+          );
 
           const { error } = await supabase
             .from('profiles')
@@ -212,7 +246,8 @@ export async function POST(request: NextRequest) {
         for (const subscription of subscriptions.data) {
           const userId = subscription.metadata?.userId;
           if (userId && subscription.status !== 'canceled') {
-            await saveCardDetails(stripe, userId, subscription);
+            // A card changed in the portal is the customer's default: drop the old card left on the subscription
+            await saveCardDetails(stripe, userId, await useCustomerDefaultCard(stripe, subscription));
           }
         }
         break;
