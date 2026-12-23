@@ -43,6 +43,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // A scheduled plan change (e.g. yearly → monthly at the end of the year, set up in the portal)
+    // attaches a subscription schedule, and Stripe refuses to change cancellation on such a subscription.
+    // Releasing the schedule drops the planned change and keeps the current subscription as it is.
+    const current = await stripe.subscriptions.retrieve(profile.stripe_subscription_id);
+    const scheduleId = typeof current.schedule === "string" ? current.schedule : current.schedule?.id;
+    if (scheduleId) {
+      await stripe.subscriptionSchedules.release(scheduleId);
+    }
+
     const updatedSubscription = await stripe.subscriptions.update(
       profile.stripe_subscription_id,
       { cancel_at_period_end: true },
@@ -64,6 +73,9 @@ export async function POST(request: NextRequest) {
         .from("profiles")
         .update({
           subscription_cancel_at: new Date(currentPeriodEnd * 1000).toISOString(),
+          // The planned plan change (if any) was dropped together with the schedule
+          subscription_next_interval: null,
+          subscription_next_change_at: null,
         })
         .eq("id", userId);
     } else {
@@ -72,6 +84,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    console.error("Failed to cancel subscription:", error);
     return NextResponse.json(
       { error: "Failed to cancel subscription", details: String(error) },
       { status: 500 },

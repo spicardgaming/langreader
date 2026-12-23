@@ -16,6 +16,30 @@ function billingDetails(subscription: Stripe.Subscription) {
   };
 }
 
+// A plan change planned for later (the portal schedules yearly → monthly for the end of the paid year).
+// Shown on the account page as "Switches to Monthly on …".
+async function scheduledChange(stripe: Stripe, subscription: Stripe.Subscription) {
+  const none = { subscription_next_interval: null, subscription_next_change_at: null };
+  const scheduleId = typeof subscription.schedule === 'string' ? subscription.schedule : subscription.schedule?.id;
+  if (!scheduleId) return none;
+
+  const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);
+  const now = Math.floor(Date.now() / 1000);
+  const nextPhase = schedule.phases.find((phase) => phase.start_date > now);
+  const item = nextPhase?.items?.[0];
+  if (!nextPhase || !item) return none;
+
+  const priceId = typeof item.price === 'string' ? item.price : item.price.id;
+  const price = await stripe.prices.retrieve(priceId);
+  const nextInterval = price.recurring?.interval ?? null;
+  // Only a real change counts (the schedule may also just repeat the current plan)
+  if (!nextInterval || nextInterval === billingDetails(subscription).subscription_interval) return none;
+  return {
+    subscription_next_interval: nextInterval,
+    subscription_next_change_at: new Date(nextPhase.start_date * 1000).toISOString(),
+  };
+}
+
 // Card shown on the account page ("Visa •••• 4242, expires 5/2027"). Saved here when the
 // subscription starts or the card changes, so the page itself never calls Stripe.
 // Stripe never gives us the full card number: only brand, last 4 digits and expiry.
@@ -123,10 +147,11 @@ export async function POST(request: NextRequest) {
           // Also fires on every renewal (new period) and on a monthly/yearly switch in the portal
           const details = billingDetails(subscription);
           const cancelAt = subscription.cancel_at_period_end ? details.subscription_period_end : null;
+          const planned = await scheduledChange(stripe, subscription);
 
           const { error } = await supabase
             .from('profiles')
-            .update({ subscription_cancel_at: cancelAt, ...details })
+            .update({ subscription_cancel_at: cancelAt, ...details, ...planned })
             .eq('id', userId);
 
           if (error) {
@@ -164,6 +189,8 @@ export async function POST(request: NextRequest) {
               subscription_cancel_at: null,
               subscription_period_end: null,
               subscription_interval: null,
+              subscription_next_interval: null,
+              subscription_next_change_at: null,
               card_brand: null,
               card_last4: null,
               card_exp: null,

@@ -12,13 +12,15 @@ type Profile = {
   subscription_cancel_at: string | null;
   subscription_period_end: string | null;
   subscription_interval: BillingInterval | null;
+  subscription_next_interval: BillingInterval | null;
+  subscription_next_change_at: string | null;
   card_brand: string | null;
   card_last4: string | null;
   card_exp: string | null;
 };
 
 const PROFILE_COLUMNS =
-  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, card_brand, card_last4, card_exp";
+  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, subscription_next_interval, subscription_next_change_at, card_brand, card_last4, card_exp";
 
 const CARD_BRANDS: Record<string, string> = {
   visa: "Visa",
@@ -216,6 +218,12 @@ export default function ProfilePage() {
   const price = PRO_PRICES[interval];
   const otherInterval: BillingInterval = interval === "year" ? "month" : "year";
   const cancelAt = profile?.subscription_cancel_at ?? null;
+  // A switch planned for the end of the paid period (yearly → monthly)
+  const plannedInterval =
+    profile?.subscription_next_interval && profile.subscription_next_interval !== interval
+      ? profile.subscription_next_interval
+      : null;
+  const plannedAt = plannedInterval ? profile?.subscription_next_change_at ?? null : null;
 
   return (
     <>
@@ -255,7 +263,7 @@ export default function ProfilePage() {
                     {isPro ? `Pro · ${price.label}` : "Free"}
                   </p>
                 </div>
-                {isPro && !cancelAt && (
+                {isPro && !cancelAt && !plannedInterval && (
                   <button
                     type="button"
                     onClick={() => openPortal("subscription_update")}
@@ -290,6 +298,13 @@ export default function ProfilePage() {
                           {busy === "resume" ? "Resuming..." : "Resume subscription"}
                         </button>
                       </div>
+                    ) : plannedInterval && plannedAt ? (
+                      <span>
+                        <strong className="text-[#1a1a1a]">{price.billed}.</strong> Switches to{" "}
+                        {PRO_PRICES[plannedInterval].label.toLowerCase()} ({PRO_PRICES[plannedInterval].amount}/
+                        {PRO_PRICES[plannedInterval].period}) on{" "}
+                        <strong className="text-[#1a1a1a]">{formatDate(plannedAt)}</strong>.
+                      </span>
                     ) : (
                       <span>
                         <strong className="text-[#1a1a1a]">{price.billed}.</strong>
