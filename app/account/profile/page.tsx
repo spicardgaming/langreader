@@ -1,133 +1,221 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AccountTabs from "@/app/components/AccountTabs";
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, type BillingInterval } from "@/lib/plans";
+
+type Profile = {
+  plan: string;
+  subscription_cancel_at: string | null;
+  subscription_period_end: string | null;
+  subscription_interval: BillingInterval | null;
+  card_brand: string | null;
+  card_last4: string | null;
+  card_exp: string | null;
+};
+
+const PROFILE_COLUMNS =
+  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, card_brand, card_last4, card_exp";
+
+const CARD_BRANDS: Record<string, string> = {
+  visa: "Visa",
+  mastercard: "Mastercard",
+  amex: "American Express",
+  discover: "Discover",
+  jcb: "JCB",
+  unionpay: "UnionPay",
+  diners: "Diners Club",
+};
+
+const FAQ = [
+  {
+    q: "When will I be charged?",
+    a: "Your subscription renews automatically on the date shown in “Your plan”: every month on the monthly plan, every year on the yearly plan.",
+  },
+  {
+    q: "How do I cancel?",
+    a: "Use “Click here to cancel” on this page. You keep Pro until the end of the period you have already paid for and you won't be charged again. You can resume at any time before that date.",
+  },
+  {
+    q: "Can I switch between monthly and yearly?",
+    a: "Yes, with the switch button in “Your plan”. Switching to yearly starts right away and you only pay the difference. Switching to monthly starts when your current year ends.",
+  },
+  {
+    q: "What happens to my books and saved words if I cancel?",
+    a: "They stay in your account. Pro features, such as uploading your own texts, become available again when you resubscribe.",
+  },
+  {
+    q: "Where can I find my invoices?",
+    a: "Open “Invoices” in the payment information block. It opens your secure billing page on Stripe, our payment provider.",
+  },
+];
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+
+// API routes take the user from the session token, never from the request body
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  return {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${data.session?.access_token ?? ""}`,
+  };
+}
+
+const cardClass = "rounded-lg border border-[#e7e5e4] bg-white p-6";
+const primaryButton =
+  "rounded bg-[#2c2c2c] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50";
+const secondaryButton =
+  "rounded-full border border-[#d6d3d1] bg-white px-4 py-1.5 text-sm font-medium text-[#1a1a1a] hover:bg-[#f5f5f4] disabled:opacity-50";
+const linkButton = "text-sm text-[#1a1a1a] underline hover:opacity-70 disabled:opacity-50";
+const inputClass =
+  "w-full rounded-md border border-[#e0ddd6] bg-white px-4 py-2.5 text-[#2c2c2c] outline-none transition-colors placeholder:text-[#a8a29e] focus:border-[#8a8580]";
 
 export default function ProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
-  const [profile, setProfile] = useState<{ plan: string; subscription_cancel_at: string | null } | null>(null);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [cancelState, setCancelState] = useState<"idle" | "cancelling">("idle");
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [busy, setBusy] = useState<null | "cancel" | "resume" | "portal">(null);
+  const [message, setMessage] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [justSubscribed, setJustSubscribed] = useState(false);
+
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordState, setPasswordState] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  const loadProfile = useCallback(async (id: string) => {
+    const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", id).single();
+    if (data) setProfile(data as Profile);
+    return data as Profile | null;
+  }, []);
 
   useEffect(() => {
-    async function checkSession() {
+    async function init() {
       const { data } = await supabase.auth.getSession();
-
       if (!data.session) {
         router.push("/auth");
         return;
       }
-
+      const id = data.session.user.id;
       setUserEmail(data.session.user.email || null);
-      setUserId(data.session.user.id);
-
-      const { data: profileData } = await supabase
-        .from("profiles")
-        .select("plan, subscription_cancel_at")
-        .eq("id", data.session.user.id)
-        .single();
-
-      if (profileData) {
-        setProfile(profileData);
-      }
-
+      setUserId(id);
+      const loaded = await loadProfile(id);
       setLoading(false);
+
+      // Back from Stripe checkout: the webhook may need a few seconds to switch the plan to Pro
+      if (new URLSearchParams(window.location.search).get("success") === "true") {
+        setJustSubscribed(true);
+        if (loaded?.plan !== "pro") {
+          for (let attempt = 0; attempt < 5; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            const fresh = await loadProfile(id);
+            if (fresh?.plan === "pro") break;
+          }
+        }
+      }
     }
+    init();
+  }, [router, loadProfile]);
 
-    checkSession();
-  }, [router]);
-
-  const handleUpgrade = async () => {
-    if (!userId) return;
-    setCheckoutLoading(true);
+  // Opens the Stripe billing page: card update, plan switch or invoices
+  const openPortal = async (flow?: "payment_method_update" | "subscription_update") => {
+    setBusy("portal");
+    setMessage(null);
     try {
-      const response = await fetch('/api/stripe/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          priceId: process.env.NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PRICE_ID,
-          userId,
-          email: userEmail,
-        }),
+      const response = await fetch("/api/stripe/portal", {
+        method: "POST",
+        headers: await authHeaders(),
+        body: JSON.stringify(flow ? { flow } : {}),
       });
       const data = await response.json();
-      if (data.url) window.location.href = data.url;
-    } catch (error) {
-      console.error('Checkout error:', error);
-    } finally {
-      setCheckoutLoading(false);
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setMessage({ type: "error", text: data.error || "Could not open billing settings. Please try again." });
+    } catch {
+      setMessage({ type: "error", text: "Could not reach the server. Check your connection and try again." });
     }
+    setBusy(null);
   };
 
-  const handleCancelSubscription = async () => {
+  const handleCancel = async () => {
     if (!userId) return;
-
     const confirmed = window.confirm(
-      "Are you sure you want to cancel your Pro subscription? You'll keep Pro access until the end of your current billing period, and it won't renew after that."
+      "Cancel your Pro subscription? You'll keep Pro until the end of your current billing period, and it won't renew after that."
     );
     if (!confirmed) return;
-
-    setCancelState("cancelling");
-
+    setBusy("cancel");
+    setMessage(null);
     try {
-      const response = await fetch('/api/stripe/cancel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      });
-
+      const response = await fetch("/api/stripe/cancel", { method: "POST", headers: await authHeaders() });
       if (response.ok) {
-        const { data: profileData } = await supabase
-          .from("profiles")
-          .select("plan, subscription_cancel_at")
-          .eq("id", userId)
-          .single();
-
-        if (profileData) {
-          setProfile(profileData);
-        }
-        window.alert("Your subscription will end at the close of your current billing period. You'll keep Pro access until then.");
+        await loadProfile(userId);
+        setMessage({ type: "ok", text: "Your subscription is cancelled. You keep Pro until the end of the current billing period." });
       } else {
-        window.alert("Something went wrong. Please try again or contact support.");
+        setMessage({ type: "error", text: "Something went wrong. Please try again or contact support." });
       }
-    } catch (error) {
-      console.error('Cancel subscription error:', error);
-      window.alert("Something went wrong. Please try again or contact support.");
-    } finally {
-      setCancelState("idle");
+    } catch {
+      setMessage({ type: "error", text: "Could not reach the server. Check your connection and try again." });
     }
+    setBusy(null);
   };
 
-  const handleResumeSubscription = async () => {
+  const handleResume = async () => {
     if (!userId) return;
-
-    setCancelState("cancelling");
-
+    setBusy("resume");
+    setMessage(null);
     try {
-      const response = await fetch('/api/stripe/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
-      });
-
+      const response = await fetch("/api/stripe/resume", { method: "POST", headers: await authHeaders() });
       if (response.ok) {
-        setProfile((prev) => (prev ? { ...prev, subscription_cancel_at: null } : prev));
-        window.alert("Your subscription has been resumed. It will continue as normal.");
+        await loadProfile(userId);
+        setMessage({ type: "ok", text: "Your subscription is resumed and will renew as usual." });
       } else {
-        window.alert("Something went wrong. Please try again or contact support.");
+        setMessage({ type: "error", text: "Something went wrong. Please try again or contact support." });
       }
-    } catch (error) {
-      console.error('Resume subscription error:', error);
-      window.alert("Something went wrong. Please try again or contact support.");
-    } finally {
-      setCancelState("idle");
+    } catch {
+      setMessage({ type: "error", text: "Could not reach the server. Check your connection and try again." });
     }
+    setBusy(null);
   };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordState(null);
+    if (newPassword !== confirmPassword) {
+      setPasswordState({ type: "error", text: "The passwords don't match." });
+      return;
+    }
+    setPasswordSaving(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setPasswordSaving(false);
+    if (error) {
+      setPasswordState({ type: "error", text: error.message });
+      return;
+    }
+    setPasswordState({ type: "ok", text: "Your password has been changed." });
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    router.push("/");
+  };
+
+  const isPro = profile?.plan === "pro";
+  const interval: BillingInterval = profile?.subscription_interval === "year" ? "year" : "month";
+  const price = PRO_PRICES[interval];
+  const otherInterval: BillingInterval = interval === "year" ? "month" : "year";
+  const cancelAt = profile?.subscription_cancel_at ?? null;
 
   return (
     <>
@@ -135,56 +223,245 @@ export default function ProfilePage() {
 
       {loading ? (
         // Placeholder keeps the card height so the page does not jump
-        <div className="mb-8 flex min-h-[98px] items-center justify-center rounded-lg border border-[#e7e5e4] bg-white p-6">
+        <div className={`mb-8 flex min-h-[98px] items-center justify-center ${cardClass}`}>
           <p className="text-sm text-[#78716c]">Loading...</p>
         </div>
       ) : (
-      <div className="mb-8 flex flex-col gap-4 rounded-lg border border-[#e7e5e4] bg-white p-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm text-[#78716c]">Email:</p>
-          <p className="mt-1 text-base text-[#1a1a1a]">{userEmail}</p>
-        </div>
-        <div className="flex items-center gap-4">
-          {profile?.plan === 'free' && (
-            <button
-              onClick={handleUpgrade}
-              disabled={checkoutLoading}
-              className="rounded bg-[#2c2c2c] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-            >
-              {checkoutLoading ? 'Loading...' : 'Upgrade to read your texts'}
-            </button>
-          )}
-          {profile?.plan === 'pro' && !profile.subscription_cancel_at && (
-            <button
-              onClick={handleCancelSubscription}
-              disabled={cancelState === 'cancelling'}
-              className="text-sm text-[#78716c] underline hover:text-[#1a1a1a] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {cancelState === 'cancelling' ? 'Cancelling...' : 'Cancel Pro account'}
-            </button>
-          )}
-          {profile?.plan === 'pro' && profile.subscription_cancel_at && (
-            <div className="flex items-center gap-3">
-              <span className="text-sm text-[#78716c]">
-                Pro (cancels on{' '}
-                {new Date(profile.subscription_cancel_at).toLocaleDateString('en-US', {
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-                )
-              </span>
-              <button
-                onClick={handleResumeSubscription}
-                disabled={cancelState === 'cancelling'}
-                className="text-sm text-[#1a1a1a] underline hover:opacity-70 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {cancelState === 'cancelling' ? 'Resuming...' : 'Resume subscription'}
-              </button>
+        <div className="mb-8 flex flex-col gap-4">
+          {justSubscribed && (
+            <div className="rounded-lg border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-3 text-sm text-[#166534]">
+              {isPro ? "Welcome to Pro! Your subscription is active." : "Thank you! Your payment is being confirmed, this takes a few seconds."}
             </div>
           )}
+          {message && (
+            <div
+              className={`rounded-lg border px-4 py-3 text-sm ${
+                message.type === "ok"
+                  ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                  : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
+              }`}
+            >
+              {message.text}
+            </div>
+          )}
+
+          <div className={`grid gap-4 ${isPro ? "md:grid-cols-[1fr_320px]" : ""}`}>
+            {/* Your plan */}
+            <section className={cardClass}>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-sm text-[#78716c]">Your plan</p>
+                  <p className="mt-1 text-xl font-semibold text-[#1a1a1a]">
+                    {isPro ? `Pro · ${price.label}` : "Free"}
+                  </p>
+                </div>
+                {isPro && !cancelAt && (
+                  <button
+                    type="button"
+                    onClick={() => openPortal("subscription_update")}
+                    disabled={busy !== null}
+                    className={secondaryButton}
+                  >
+                    Switch to {PRO_PRICES[otherInterval].label}
+                  </button>
+                )}
+              </div>
+
+              {isPro ? (
+                <>
+                  <div className="mt-5 border-t border-[#e7e5e4] pt-4">
+                    <p className="text-sm font-medium text-[#1a1a1a]">Details</p>
+                    <div className="mt-2 flex items-center justify-between gap-4 text-sm text-[#57534e]">
+                      <span>Pro, {price.label.toLowerCase()} plan</span>
+                      <span>
+                        {price.amount} / {price.period}
+                        {interval === "year" && ` (${price.perMonth}/month)`}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-4 border-t border-[#e7e5e4] pt-4 text-sm text-[#57534e]">
+                    {cancelAt ? (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span>
+                          Your Pro access ends on <strong className="text-[#1a1a1a]">{formatDate(cancelAt)}</strong>. You
+                          won&apos;t be charged again.
+                        </span>
+                        <button type="button" onClick={handleResume} disabled={busy !== null} className={linkButton}>
+                          {busy === "resume" ? "Resuming..." : "Resume subscription"}
+                        </button>
+                      </div>
+                    ) : (
+                      <span>
+                        <strong className="text-[#1a1a1a]">{price.billed}.</strong>
+                        {profile?.subscription_period_end && (
+                          <>
+                            {" "}
+                            Next billing on <strong className="text-[#1a1a1a]">{formatDate(profile.subscription_period_end)}</strong>.
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <ul className="mt-4 space-y-1.5 text-sm text-[#57534e]">
+                    {FREE_FEATURES.map((feature) => (
+                      <li key={feature}>✓ {feature}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-5 border-t border-[#e7e5e4] pt-4">
+                    <p className="text-sm font-medium text-[#1a1a1a]">Pro adds</p>
+                    <ul className="mt-2 space-y-1.5 text-sm text-[#57534e]">
+                      {PRO_FEATURES.map((feature) => (
+                        <li key={feature}>✓ {feature}</li>
+                      ))}
+                    </ul>
+                    <p className="mt-3 text-sm text-[#78716c]">
+                      From {PRO_PRICES.year.perMonth}/month on the yearly plan or {PRO_PRICES.month.amount}/month.
+                    </p>
+                    <Link href="/pricing" className={`mt-4 inline-block ${primaryButton}`}>
+                      Upgrade to Pro
+                    </Link>
+                  </div>
+                </>
+              )}
+            </section>
+
+            {/* Payment information (no Stripe request: brand, last 4 digits and expiry are saved by the webhook) */}
+            {isPro && (
+              <section className={cardClass}>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-[#1a1a1a]">Payment information</p>
+                  <button
+                    type="button"
+                    onClick={() => openPortal("payment_method_update")}
+                    disabled={busy !== null}
+                    className={linkButton}
+                  >
+                    Edit
+                  </button>
+                </div>
+                <div className="mt-4 rounded-xl border border-[#e7e5e4] bg-[#fafaf9] px-5 py-6">
+                  {profile?.card_last4 ? (
+                    <>
+                      <p className="font-mono text-base tracking-widest text-[#1a1a1a]">
+                        •••• •••• •••• {profile.card_last4}
+                      </p>
+                      <p className="mt-2 text-sm text-[#78716c]">
+                        {CARD_BRANDS[profile.card_brand ?? ""] ?? profile.card_brand ?? "Card"}
+                        {profile.card_exp && ` · Expires ${profile.card_exp}`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-[#78716c]">Your card is stored securely by Stripe.</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openPortal()}
+                  disabled={busy !== null}
+                  className={`mt-4 ${linkButton}`}
+                >
+                  {busy === "portal" ? "Opening..." : "Invoices"}
+                </button>
+              </section>
+            )}
+          </div>
+
+          {isPro && !cancelAt && (
+            <div className="rounded-lg bg-[#f5f5f4] px-6 py-4 text-sm text-[#57534e]">
+              Want to stop your Balaka subscription?{" "}
+              <button type="button" onClick={handleCancel} disabled={busy !== null} className={linkButton}>
+                {busy === "cancel" ? "Cancelling..." : "Click here to cancel"}
+              </button>
+              .
+            </div>
+          )}
+
+          {/* Account */}
+          <section className={cardClass}>
+            <p className="text-sm font-medium text-[#1a1a1a]">Account</p>
+            <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm text-[#78716c]">Email</p>
+                <p className="mt-1 text-base text-[#1a1a1a]">{userEmail}</p>
+              </div>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordOpen((open) => !open);
+                    setPasswordState(null);
+                  }}
+                  className={linkButton}
+                >
+                  Change password
+                </button>
+                <button type="button" onClick={handleSignOut} className={linkButton}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+
+            {passwordOpen && (
+              <form onSubmit={handleChangePassword} className="mt-5 max-w-[400px] space-y-3 border-t border-[#e7e5e4] pt-4">
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className={inputClass}
+                  placeholder="New password"
+                />
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className={inputClass}
+                  placeholder="Repeat new password"
+                />
+                {passwordState && (
+                  <p className={`text-sm ${passwordState.type === "ok" ? "text-green-600" : "text-red-600"}`}>
+                    {passwordState.text}
+                  </p>
+                )}
+                <button type="submit" disabled={passwordSaving} className={primaryButton}>
+                  {passwordSaving ? "Saving..." : "Save new password"}
+                </button>
+              </form>
+            )}
+          </section>
+
+          {/* Frequently asked questions */}
+          <section className="mt-4">
+            <h2 className="mb-3 text-lg font-medium text-[#1a1a1a]">Frequently asked questions</h2>
+            <div className="flex flex-col gap-2">
+              {FAQ.map((item) => (
+                <details key={item.q} className="group rounded-lg border border-[#e7e5e4] bg-white px-5 py-3">
+                  <summary className="cursor-pointer list-none text-sm font-medium text-[#1a1a1a]">
+                    <span className="flex items-center justify-between gap-4">
+                      {item.q}
+                      <svg
+                        viewBox="0 0 20 20"
+                        className="h-4 w-4 shrink-0 text-[#a8a29e] transition-transform group-open:rotate-180"
+                        aria-hidden
+                      >
+                        <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                  </summary>
+                  <p className="mt-2 text-sm leading-relaxed text-[#57534e]">{item.a}</p>
+                </details>
+              ))}
+            </div>
+          </section>
         </div>
-      </div>
       )}
     </>
   );

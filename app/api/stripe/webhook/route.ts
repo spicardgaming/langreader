@@ -2,13 +2,54 @@ import Stripe from 'stripe';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
+// The App Router gives the raw body via request.text() (needed for the signature check),
+// so no bodyParser config is needed (the old `export const config` was ignored and only caused a build warning).
 
+// Billing details shown on the account page: next payment (or end) date and monthly/yearly.
+// Since Stripe API "Basil" (2025-03-31) current_period_end lives on the subscription item.
+function billingDetails(subscription: Stripe.Subscription) {
+  const item = subscription.items?.data?.[0] as (Stripe.SubscriptionItem & { current_period_end?: number }) | undefined;
+  const periodEnd = item?.current_period_end ?? (subscription as unknown as { current_period_end?: number }).current_period_end;
+  return {
+    subscription_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
+    subscription_interval: item?.price?.recurring?.interval ?? null, // "month" | "year"
+  };
+}
 
-export const config = {
-  api: {
-    bodyParser: false,
-  },
-};
+// Card shown on the account page ("Visa •••• 4242, expires 5/2027"). Saved here when the
+// subscription starts or the card changes, so the page itself never calls Stripe.
+// Stripe never gives us the full card number: only brand, last 4 digits and expiry.
+async function saveCardDetails(stripe: Stripe, userId: string, subscription: Stripe.Subscription) {
+  const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id;
+  let paymentMethodId =
+    typeof subscription.default_payment_method === 'string'
+      ? subscription.default_payment_method
+      : subscription.default_payment_method?.id ?? null;
+  if (!paymentMethodId) {
+    const customer = await stripe.customers.retrieve(customerId);
+    if (!customer.deleted) {
+      const fallback = customer.invoice_settings?.default_payment_method;
+      paymentMethodId = typeof fallback === 'string' ? fallback : fallback?.id ?? null;
+    }
+  }
+  if (!paymentMethodId) return;
+
+  const paymentMethod = await stripe.paymentMethods.retrieve(paymentMethodId);
+  const card = paymentMethod.card;
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
+  const { error } = await supabase
+    .from('profiles')
+    .update({
+      card_brand: card?.brand ?? paymentMethod.type,
+      card_last4: card?.last4 ?? null,
+      card_exp: card ? `${card.exp_month}/${card.exp_year}` : null,
+    })
+    .eq('id', userId);
+  if (error) console.error('Error saving card details:', error);
+}
 
 export async function POST(request: NextRequest) {
   if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
@@ -43,6 +84,8 @@ export async function POST(request: NextRequest) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
           );
 
+          const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
+
           const { error } = await supabase
             .from('profiles')
             .update({
@@ -51,12 +94,14 @@ export async function POST(request: NextRequest) {
               chars_used: 0,
               stripe_subscription_id: session.subscription as string,
               subscription_cancel_at: null,
+              ...billingDetails(subscription),
             })
             .eq('id', userId);
 
           if (error) {
             console.error('Error updating profile:', error);
           }
+          await saveCardDetails(stripe, userId, subscription);
         }
         break;
       }
@@ -75,21 +120,20 @@ export async function POST(request: NextRequest) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
           );
 
-          const currentPeriodEnd =
-            (subscription as any).items?.data?.[0]?.current_period_end ??
-            (subscription as any).current_period_end;
-          const cancelAt = subscription.cancel_at_period_end && currentPeriodEnd
-            ? new Date(currentPeriodEnd * 1000).toISOString()
-            : null;
+          // Also fires on every renewal (new period) and on a monthly/yearly switch in the portal
+          const details = billingDetails(subscription);
+          const cancelAt = subscription.cancel_at_period_end ? details.subscription_period_end : null;
 
           const { error } = await supabase
             .from('profiles')
-            .update({ subscription_cancel_at: cancelAt })
+            .update({ subscription_cancel_at: cancelAt, ...details })
             .eq('id', userId);
 
           if (error) {
             console.error('Error updating profile:', error);
           }
+          // A card changed in the portal can also arrive here (subscription default payment method)
+          await saveCardDetails(stripe, userId, subscription);
         }
         break;
       }
@@ -118,11 +162,30 @@ export async function POST(request: NextRequest) {
               plan: 'free',
               stripe_subscription_id: null,
               subscription_cancel_at: null,
+              subscription_period_end: null,
+              subscription_interval: null,
+              card_brand: null,
+              card_last4: null,
+              card_exp: null,
             })
             .eq('id', userId);
 
           if (error) {
             console.error('Error updating profile:', error);
+          }
+        }
+        break;
+      }
+
+      // A new default card set in the portal (customer settings): update the card shown
+      // for each of this customer's subscriptions
+      case 'customer.updated': {
+        const customer = event.data.object as Stripe.Customer;
+        const subscriptions = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 10 });
+        for (const subscription of subscriptions.data) {
+          const userId = subscription.metadata?.userId;
+          if (userId && subscription.status !== 'canceled') {
+            await saveCardDetails(stripe, userId, subscription);
           }
         }
         break;

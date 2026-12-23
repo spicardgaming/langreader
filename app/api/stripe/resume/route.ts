@@ -1,10 +1,7 @@
 import Stripe from "stripe";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-
-type ResumeRequest = {
-  userId: string;
-};
+import { getRequestUser } from "@/lib/security/getRequestUser";
 
 export async function POST(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -24,17 +21,13 @@ export async function POST(request: NextRequest) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  let body: ResumeRequest;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  // Only the signed-in person can change their own subscription: the id comes from the
+  // session token, never from the request body (a body can name anyone's id)
+  const user = await getRequestUser(request);
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
-
-  const { userId } = body;
-  if (!userId || typeof userId !== "string") {
-    return NextResponse.json({ error: "userId is required" }, { status: 400 });
-  }
+  const userId = user.id;
 
   const { data: profile, error: fetchError } = await supabase
     .from("profiles")
@@ -69,4 +62,4 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
-}
+}

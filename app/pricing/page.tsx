@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES } from "@/lib/plans";
 
 const MONTHLY_PRICE_ID = process.env.NEXT_PUBLIC_STRIPE_PRO_MONTHLY_PRICE_ID as string;
 const YEARLY_PRICE_ID = process.env.NEXT_PUBLIC_STRIPE_PRO_YEARLY_PRICE_ID as string;
@@ -19,17 +20,18 @@ export default function PricingPage() {
         window.location.href = '/auth';
         return;
       }
+      // The server takes the user from the session token, not from the body
       const response = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          priceId,
-          userId: session.user.id,
-          email: session.user.email,
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ priceId }),
       });
-      const { url } = await response.json();
+      const { url, error } = await response.json();
       if (url) window.location.href = url;
+      else if (error) window.alert(error);
     } catch (error) {
       console.error('Checkout error:', error);
     } finally {
@@ -54,12 +56,9 @@ export default function PricingPage() {
           <h2 className="text-lg font-semibold text-[#1a1a1a] mb-2">Free</h2>
           <p className="text-sm text-[#78716c] mb-4">$0 / forever</p>
           <ul className="space-y-2 mb-4">
-            <li className="text-sm text-[#57534e]">
-              ✓ Read books from the library
-            </li>
-            <li className="text-sm text-[#57534e]">
-              ✓ Save up to 100 words and phrases
-            </li>
+            {FREE_FEATURES.map((feature) => (
+              <li key={feature} className="text-sm text-[#57534e]">✓ {feature}</li>
+            ))}
           </ul>
           <Link
             href="/auth"
@@ -110,23 +109,18 @@ export default function PricingPage() {
           </div>
 
           {billingPeriod === 'monthly' ? (
-            <p className="text-sm text-[#78716c] mb-4">$6.99 / month</p>
+            <p className="text-sm text-[#78716c] mb-4">{PRO_PRICES.month.amount} / month</p>
           ) : (
             <div className="mb-4">
-              <p className="text-sm text-[#78716c]">$69.99 / year</p>
-              <p className="text-xs text-[#a8a29e]">≈ $5.83 / month</p>
+              <p className="text-sm text-[#78716c]">{PRO_PRICES.year.amount} / year</p>
+              <p className="text-xs text-[#a8a29e]">≈ {PRO_PRICES.year.perMonth} / month</p>
             </div>
           )}
           <ul className="space-y-2 mb-4">
             <li className="text-sm text-[#57534e]">✓ Everything in Free</li>
-            <li className="text-sm text-[#57534e]">✓ Upload your own texts — .txt, .epub, or .pdf</li>
-            <li className="text-sm text-[#57534e]">
-              ✓ Simplified retelling of uploaded texts (save time, read easy)
-            </li>
-            <li className="text-sm text-[#57534e]">
-              ✓ Up to 2,000,000 characters processed per month
-            </li>
-            <li className="text-sm text-[#57534e]">✓ Unlimited saved words</li>
+            {PRO_FEATURES.map((feature) => (
+              <li key={feature} className="text-sm text-[#57534e]">✓ {feature}</li>
+            ))}
             <li className="text-sm text-[#a8a29e]">
               Export cards <span className="text-xs">(coming soon)</span>
             </li>
