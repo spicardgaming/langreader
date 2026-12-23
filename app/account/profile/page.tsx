@@ -17,10 +17,11 @@ type Profile = {
   card_brand: string | null;
   card_last4: string | null;
   card_exp: string | null;
+  payment_email: string | null;
 };
 
 const PROFILE_COLUMNS =
-  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, subscription_next_interval, subscription_next_change_at, card_brand, card_last4, card_exp";
+  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, subscription_next_interval, subscription_next_change_at, card_brand, card_last4, card_exp, payment_email";
 
 const CARD_BRANDS: Record<string, string> = {
   visa: "Visa",
@@ -358,7 +359,15 @@ export default function ProfilePage() {
                   </button>
                 </div>
                 <div className="mt-4 rounded-xl border border-[#e7e5e4] bg-[#fafaf9] px-5 py-6">
-                  {profile?.card_last4 ? (
+                  {profile?.card_brand === "link" ? (
+                    // Link: Stripe's saved payment details, identified by email (no card digits)
+                    <>
+                      <p className="text-base font-medium text-[#1a1a1a]">Link</p>
+                      <p className="mt-2 text-sm text-[#78716c]">
+                        {profile.payment_email ? `Saved with Link · ${profile.payment_email}` : "Saved with Link"}
+                      </p>
+                    </>
+                  ) : profile?.card_last4 ? (
                     <>
                       <p className="font-mono text-base tracking-widest text-[#1a1a1a]">
                         •••• •••• •••• {profile.card_last4}

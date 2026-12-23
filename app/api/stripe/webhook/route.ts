@@ -71,8 +71,9 @@ async function useCustomerDefaultCard(stripe: Stripe, subscription: Stripe.Subsc
   }
 }
 
-// Card shown on the account page ("Visa •••• 4242, expires 5/2027"). Saved here when the
-// subscription starts or the card changes, so the page itself never calls Stripe.
+// Payment method shown on the account page: a card ("Visa •••• 4242, expires 5/2027") or Link
+// (Stripe's saved-payment service, identified by email, no card digits). Saved here when the
+// subscription starts or the payment method changes, so the page itself never calls Stripe.
 // Stripe never gives us the full card number: only brand, last 4 digits and expiry.
 async function saveCardDetails(stripe: Stripe, userId: string, subscription: Stripe.Subscription) {
   const customerId = typeof subscription.customer === 'string' ? subscription.customer : subscription.customer.id;
@@ -98,9 +99,10 @@ async function saveCardDetails(stripe: Stripe, userId: string, subscription: Str
   const { error } = await supabase
     .from('profiles')
     .update({
-      card_brand: card?.brand ?? paymentMethod.type,
+      card_brand: card?.brand ?? paymentMethod.type, // "visa", "mastercard"… or "link"
       card_last4: card?.last4 ?? null,
       card_exp: card ? `${card.exp_month}/${card.exp_year}` : null,
+      payment_email: paymentMethod.type === 'link' ? paymentMethod.link?.email ?? null : null,
     })
     .eq('id', userId);
   if (error) console.error('Error saving card details:', error);
@@ -228,6 +230,7 @@ export async function POST(request: NextRequest) {
               card_brand: null,
               card_last4: null,
               card_exp: null,
+              payment_email: null,
             })
             .eq('id', userId);
 
