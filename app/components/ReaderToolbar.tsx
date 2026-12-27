@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 
 type ReaderToolbarProps = {
   title: string;
@@ -39,6 +40,15 @@ export default function ReaderToolbar({
   // visibly in the strip above a pinned bar (under the clock), so the bar paints that strip itself.
   const sentinelRef = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(false);
+
+  // The logo opens the account for signed-in readers (their books are there); guests reading a
+  // library book go to the home page, because /account would only send them to sign in
+  const [homeHref, setHomeHref] = useState("/");
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) setHomeHref("/account");
+    });
+  }, []);
   useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
@@ -194,7 +204,7 @@ export default function ReaderToolbar({
           style={{ backgroundColor }}
         />
       )}
-      <Link href="/" aria-label="Balaka home" className="shrink-0">
+      <Link href={homeHref} aria-label={homeHref === "/account" ? "My account" : "Balaka home"} className="shrink-0">
         <img src="/logo-mark.png" alt="" width={28} height={28} className="h-6 w-6 opacity-80" />
       </Link>
       <p className="min-w-0 flex-1 truncate text-[13px] text-[#78716c]">{title}</p>

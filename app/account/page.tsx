@@ -925,7 +925,14 @@ const handleReadOriginal = async (bookId: string) => {
                     onClick={() => book.status === 'done' && router.push(`/account/reader/${book.id}`)}>
 
                       <span className="text-xs font-medium text-[#78716c] leading-snug">{book.title}</span>
-                      <span className="mt-2 rounded bg-black/10 px-1.5 py-0.5 text-[10px] text-[#78716c]">{book.type}</span>
+                      {/* Book type badge, large enough to tell a retelling from the original at a glance */}
+                      <span
+                        className={`mt-2 rounded px-2 py-0.5 text-sm font-medium ${
+                          book.type === 'retelling' ? 'bg-[#173f35] text-white' : 'bg-white/80 text-[#57534e]'
+                        }`}
+                      >
+                        {book.type === 'retelling' ? 'Retelling' : 'Original'}
+                      </span>
                     </div>
                     <div className="mt-2 flex flex-col flex-1">
   <p className="text-sm font-medium leading-snug text-[#1a1a1a] line-clamp-2">{book.title}</p>
