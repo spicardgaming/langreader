@@ -94,6 +94,11 @@ export default function ProfilePage() {
   const [passwordState, setPasswordState] = useState<{ type: "ok" | "error"; text: string } | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
 
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const loadProfile = useCallback(async (id: string) => {
     const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("id", id).single();
     if (data) setProfile(data as Profile);
@@ -207,6 +212,32 @@ export default function ProfilePage() {
     setPasswordState({ type: "ok", text: "Your password has been changed." });
     setNewPassword("");
     setConfirmPassword("");
+  };
+
+  // Permanently deletes the account on the server, then signs out locally
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deleteConfirm !== "DELETE") return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: await authHeaders(),
+        body: JSON.stringify({ confirm: deleteConfirm }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setDeleteError(data.error || "Something went wrong. Please try again.");
+        setDeleting(false);
+        return;
+      }
+      await supabase.auth.signOut();
+      router.push("/?account=deleted");
+    } catch {
+      setDeleteError("Could not reach the server. Check your connection and try again.");
+      setDeleting(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -484,6 +515,76 @@ export default function ProfilePage() {
                 </details>
               ))}
             </div>
+          </section>
+
+          {/* Delete account: an active subscription has to be cancelled first */}
+          <section className="mt-4 border-t border-[#e7e5e4] pt-6">
+            <h2 className="text-lg font-medium text-[#1a1a1a]">Delete account</h2>
+            {isPro && !cancelAt ? (
+              <p className="mt-2 text-sm text-[#57534e]">
+                To delete your account, first cancel your Pro subscription with “Click here to cancel” above.
+              </p>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-[#57534e]">
+                  Permanently delete your account and everything in it.
+                </p>
+                {!deleteOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteOpen(true)}
+                    className="mt-3 rounded border border-[#dc2626] px-4 py-2 text-sm font-medium text-[#dc2626] hover:bg-[#fef2f2]"
+                  >
+                    Delete account
+                  </button>
+                ) : (
+                  <form onSubmit={handleDeleteAccount} className="mt-4 max-w-[480px] rounded-lg border border-[#fecaca] bg-[#fef2f2] p-5">
+                    <p className="text-sm font-medium text-[#991b1b]">This can't be undone. We will delete:</p>
+                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#7f1d1d]">
+                      <li>your books, uploaded files and reading progress</li>
+                      <li>your saved words and collections</li>
+                      <li>your profile and sign-in</li>
+                    </ul>
+                    {isPro && cancelAt && (
+                      <p className="mt-3 text-sm text-[#7f1d1d]">
+                        Your Pro access until {formatDate(cancelAt)} ends now and is not refunded.
+                      </p>
+                    )}
+                    <label className="mt-4 block text-sm text-[#7f1d1d]" htmlFor="delete-confirm">
+                      Type <strong>DELETE</strong> to confirm
+                    </label>
+                    <input
+                      id="delete-confirm"
+                      value={deleteConfirm}
+                      onChange={(e) => setDeleteConfirm(e.target.value)}
+                      autoComplete="off"
+                      className={`mt-1 ${inputClass}`}
+                    />
+                    {deleteError && <p className="mt-2 text-sm text-red-600">{deleteError}</p>}
+                    <div className="mt-4 flex items-center gap-4">
+                      <button
+                        type="submit"
+                        disabled={deleteConfirm !== "DELETE" || deleting}
+                        className="rounded bg-[#dc2626] px-4 py-2 text-sm font-medium text-white hover:bg-[#b91c1c] disabled:opacity-40"
+                      >
+                        {deleting ? "Deleting..." : "Delete my account permanently"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteOpen(false);
+                          setDeleteConfirm("");
+                          setDeleteError(null);
+                        }}
+                        className={linkButton}
+                      >
+                        Keep my account
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </>
+            )}
           </section>
         </div>
       )}

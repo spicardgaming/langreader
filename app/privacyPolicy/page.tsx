@@ -2,7 +2,7 @@ export default function PrivacyPolicyPage() {
   return (
     <div className="max-w-[800px] mx-auto py-12 px-4">
       <h1 className="mb-2 text-2xl font-semibold text-[#1a1a1a]">Privacy Policy</h1>
-      <p className="mb-8 text-xs text-[#a8a29e]">Last updated: October 23, 2026</p>
+      <p className="mb-8 text-xs text-[#a8a29e]">Last updated: December 27, 2026</p>
 
       <div className="space-y-6 text-sm leading-relaxed text-[#57534e] sm:text-base">
         <p>
@@ -63,8 +63,11 @@ export default function PrivacyPolicyPage() {
             </li>
             <li>
               <strong className="text-[#1a1a1a]">Payment data:</strong> if you subscribe to Pro,
-              payments are handled by Stripe. We never see or store your full card details; we
-              only receive confirmation of payment and a reference to manage your subscription.
+              payments are handled by Stripe. We never see or store your full card number. We
+              receive confirmation of payment, a reference to manage your subscription, your plan
+              and billing dates, and — to show them on your account page — the card brand, its
+              last four digits and expiry date, or the email address of your Link account if you
+              pay with Link.
             </li>
             <li>
               <strong className="text-[#1a1a1a]">Technical data:</strong> standard information
@@ -106,6 +109,11 @@ export default function PrivacyPolicyPage() {
               <strong className="text-[#1a1a1a]">Stripe</strong> — payment processing.
             </li>
             <li>
+              <strong className="text-[#1a1a1a]">Brevo</strong> (based in the EU) — sending
+              account emails, such as email confirmation and password reset. Brevo receives your
+              email address and the content of these emails.
+            </li>
+            <li>
               <strong className="text-[#1a1a1a]">Anthropic</strong> (Claude AI) — the text you
               translate, or the text you upload for retelling or formatting, is sent to Anthropic
               to generate the result.
@@ -128,11 +136,16 @@ export default function PrivacyPolicyPage() {
 
         <section>
           <h2 className="mb-2 text-lg font-medium text-[#1a1a1a]">6. How long we keep your data</h2>
+          <p className="mb-3">
+            We keep your account data and content while your account is active. When you delete
+            your account, we delete your profile and sign-in, the books and files you uploaded
+            together with their retellings, your saved words and collections, and your reading
+            progress.
+          </p>
           <p>
-            We keep your account data and content while your account is active. If you ask us to
-            delete your account, we delete your personal data and content, except where we must
-            keep certain records by law (for example, payment records for tax purposes) or where
-            data remains briefly in routine backups.
+            Some records are kept where the law requires it (for example, payment and invoice
+            records kept by Stripe for tax purposes), and data may remain for a short time in
+            routine backups.
           </p>
         </section>
 
@@ -144,12 +157,13 @@ export default function PrivacyPolicyPage() {
             receive your data in a portable format.
           </p>
           <p className="mb-3">
-            Account deletion is currently handled manually: email us at{' '}
+            You can delete your account yourself at any time in My account → Profile → Delete
+            account (if you have an active Pro subscription, cancel it there first). For any other
+            request, email us at{' '}
             <a href="mailto:admin@balaka.app" className="text-[#1a1a1a] underline underline-offset-2">
               admin@balaka.app
-            </a>{' '}
-            and we will process your request promptly. For any other request, use the same
-            address. You also have the right to complain to the Spanish data protection authority
+            </a>
+            . You also have the right to complain to the Spanish data protection authority
             (Agencia Española de Protección de Datos, AEPD) or your local equivalent.
           </p>
         </section>

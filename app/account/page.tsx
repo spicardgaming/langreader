@@ -418,7 +418,10 @@ export default function AccountPage() {
       return;
     }
 
-    if (!needsExtraction && process.env.NEXT_PUBLIC_PRO_REQUIRED === 'true') {
+    // Pro check for EVERY file type before anything is uploaded (it used to run only for .txt,
+    // so a Free account could upload an .epub/.pdf that then failed at text extraction)
+    let usage: { chars_used: number | null; period_start: string } | null = null;
+    if (process.env.NEXT_PUBLIC_PRO_REQUIRED === 'true') {
       const { data: profileData, error: profileError } = await supabase
         .from('profiles')
         .select('plan, chars_used, period_start')
@@ -448,9 +451,14 @@ export default function AccountPage() {
         setIsUploading(false);
         return;
       }
+      usage = profileData;
+    }
 
-      let currentCharsUsed = profileData.chars_used || 0;
-      const periodStart = new Date(profileData.period_start);
+    // Monthly character limit for .txt (its text is known here); for .epub/.pdf the processing
+    // server counts the characters after extraction
+    if (!needsExtraction && usage) {
+      let currentCharsUsed = usage.chars_used || 0;
+      const periodStart = new Date(usage.period_start);
       const now = new Date();
       const daysSincePeriodStart = (now.getTime() - periodStart.getTime()) / (1000 * 60 * 60 * 24);
 

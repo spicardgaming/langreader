@@ -171,7 +171,10 @@ export async function POST(request: NextRequest) {
       // route or directly in the Stripe dashboard). This is the authoritative
       // source for "is this subscription scheduled to cancel, and when."
       case 'customer.subscription.updated': {
-        const subscription = event.data.object as Stripe.Subscription;
+        // Events can arrive late, out of order or be resent; the event's copy of the subscription
+        // may be older than what we already saved. Always read the subscription's current state.
+        const eventSubscription = event.data.object as Stripe.Subscription;
+        const subscription = await stripe.subscriptions.retrieve(eventSubscription.id);
         const userId = subscription.metadata?.userId;
 
         if (userId) {
