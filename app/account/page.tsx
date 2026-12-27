@@ -404,15 +404,18 @@ export default function AccountPage() {
 
     setIsUploading(true);
 
-    const needsExtraction = selectedFile.name.endsWith('.epub') || selectedFile.name.endsWith('.pdf');
+    // Every file type (.txt too) is uploaded to storage and read by the processing server,
+    // which also counts the monthly character limit. The browser never writes the text itself.
+    const isTxt = selectedFile.name.endsWith('.txt');
 
-    if (needsExtraction && selectedFile.size > 20 * 1024 * 1024) {
+    if (selectedFile.size > 20 * 1024 * 1024) {
       setUploadMessage('Files must be under 20MB.');
       setIsUploading(false);
       return;
     }
 
-    if (!needsExtraction && fileContent.length > 2000000) {
+    // Early message for a long .txt; the processing server checks the length again
+    if (isTxt && fileContent.length > 2000000) {
       setUploadMessage('toolarge');
       setIsUploading(false);
       return;
@@ -420,21 +423,15 @@ export default function AccountPage() {
 
     // Pro check for EVERY file type before anything is uploaded (it used to run only for .txt,
     // so a Free account could upload an .epub/.pdf that then failed at text extraction)
-    let usage: { chars_used: number | null; period_start: string } | null = null;
     if (process.env.NEXT_PUBLIC_PRO_REQUIRED === 'true') {
       const { data: profileData, error: profileError } = await supabase
         .from('profiles')
-        .select('plan, chars_used, period_start')
+        .select('plan')
         .eq('id', userId)
         .single();
 
       if (profileError && profileError.code === 'PGRST116') {
-        await supabase.from('profiles').insert({
-          id: userId,
-          plan: 'free',
-          chars_used: 0,
-          period_start: new Date().toISOString(),
-        });
+        await supabase.from('profiles').insert({ id: userId, plan: 'free' });
         setUploadMessage('upgrade');
         setIsUploading(false);
         return;
@@ -450,51 +447,6 @@ export default function AccountPage() {
         setUploadMessage('upgrade');
         setIsUploading(false);
         return;
-      }
-      usage = profileData;
-    }
-
-    // Monthly character limit for .txt (its text is known here); for .epub/.pdf the processing
-    // server counts the characters after extraction
-    if (!needsExtraction && usage) {
-      let currentCharsUsed = usage.chars_used || 0;
-      const periodStart = new Date(usage.period_start);
-      const now = new Date();
-      const daysSincePeriodStart = (now.getTime() - periodStart.getTime()) / (1000 * 60 * 60 * 24);
-
-      if (daysSincePeriodStart > 30) {
-        currentCharsUsed = 0;
-        await supabase
-          .from('profiles')
-          .update({ chars_used: 0, period_start: now.toISOString() })
-          .eq('id', userId);
-      }
-
-      const newCharsUsed = currentCharsUsed + fileContent.length;
-      let graceUpload = false;
-
-      if (newCharsUsed > 2000000) {
-        if (currentCharsUsed >= 2000000) {
-          setUploadMessage('limit');
-          setIsUploading(false);
-          return;
-        }
-        graceUpload = true;
-      }
-
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({ chars_used: newCharsUsed })
-        .eq('id', userId);
-
-      if (updateError) {
-        setUploadMessage('Error updating usage statistics.');
-        setIsUploading(false);
-        return;
-      }
-
-      if (graceUpload) {
-        window.alert('You have reached your monthly limit of 2,000,000 characters. Anyway, we will finish this task for you for free.');
       }
     }
 
@@ -512,81 +464,15 @@ export default function AccountPage() {
       }
     }
 
-    if (needsExtraction) {
-      const { data: bookData, error } = await supabase
-        .from('books')
-        .insert({
-          user_id: userId,
-          title: uploadTitle.trim(),
-          original_text: '',
-          text_hash: '',
-          type: 'original',
-          status: 'extracting',
-          language: uploadLanguage,
-          cover_url: coverUrl,
-        })
-        .select()
-        .single();
-
-      if (error || !bookData) {
-        console.error('Error saving book:', error);
-        setUploadMessage('Error uploading file.');
-        setIsUploading(false);
-        return;
-      }
-
-      const fileExtension = selectedFile.name.endsWith('.pdf') ? 'pdf' : 'epub';
-      const contentType = fileExtension === 'pdf' ? 'application/pdf' : 'application/epub+zip';
-      const sourcePath = `${userId}/${bookData.id}.${fileExtension}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('book-sources')
-        .upload(sourcePath, selectedFile, { contentType });
-
-      if (uploadError) {
-        console.error('Error uploading source file:', uploadError);
-        await supabase.from('books').update({ status: 'error' }).eq('id', bookData.id);
-        setUploadMessage('Error uploading file.');
-        setIsUploading(false);
-        return;
-      }
-
-      const { error: pathUpdateError } = await supabase
-        .from('books')
-        .update({ source_path: sourcePath })
-        .eq('id', bookData.id);
-
-      if (pathUpdateError) {
-        console.error('Error saving source path:', pathUpdateError);
-        setUploadMessage('Error uploading file.');
-        setIsUploading(false);
-        return;
-      }
-
-      // Fire-and-forget: don't wait for extraction to finish. The account page
-      // already polls every 10s and shows "Extracting text..." for this status,
-      // so there's no need to block the form on it — matches the same pattern
-      // used for /api/retell and /api/format.
-      callProcessingApi('extract', bookData.id);
-
-      resetUploadForm();
-      setIsUploading(false);
-      await loadBooks();
-      return;
-    }
-
-    // .txt: text is already known client-side, no extraction needed
-    const textHash = btoa(encodeURIComponent(fileContent.slice(0, 200))).slice(0, 50) + fileContent.length;
-
     const { data: bookData, error } = await supabase
       .from('books')
       .insert({
         user_id: userId,
         title: uploadTitle.trim(),
-        original_text: fileContent,
-        text_hash: textHash,
+        original_text: '',
+        text_hash: '',
         type: 'original',
-        status: 'pending',
+        status: 'extracting',
         language: uploadLanguage,
         cover_url: coverUrl,
       })
@@ -599,6 +485,41 @@ export default function AccountPage() {
       setIsUploading(false);
       return;
     }
+
+    const fileExtension = isTxt ? 'txt' : selectedFile.name.endsWith('.pdf') ? 'pdf' : 'epub';
+    const contentType =
+      fileExtension === 'txt' ? 'text/plain' : fileExtension === 'pdf' ? 'application/pdf' : 'application/epub+zip';
+    const sourcePath = `${userId}/${bookData.id}.${fileExtension}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('book-sources')
+      .upload(sourcePath, selectedFile, { contentType });
+
+    if (uploadError) {
+      console.error('Error uploading source file:', uploadError);
+      await supabase.from('books').update({ status: 'error' }).eq('id', bookData.id);
+      setUploadMessage('Error uploading file.');
+      setIsUploading(false);
+      return;
+    }
+
+    const { error: pathUpdateError } = await supabase
+      .from('books')
+      .update({ source_path: sourcePath })
+      .eq('id', bookData.id);
+
+    if (pathUpdateError) {
+      console.error('Error saving source path:', pathUpdateError);
+      setUploadMessage('Error uploading file.');
+      setIsUploading(false);
+      return;
+    }
+
+    // Fire-and-forget: don't wait for extraction to finish. The account page
+    // already polls every 10s and shows "Extracting text..." for this status,
+    // so there's no need to block the form on it — matches the same pattern
+    // used for /api/retell and /api/format.
+    callProcessingApi('extract', bookData.id);
 
     resetUploadForm();
     setIsUploading(false);
