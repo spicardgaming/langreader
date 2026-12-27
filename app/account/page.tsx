@@ -20,12 +20,32 @@ type Book = {
   parts_done?: number | null;
   parts_reused?: number | null;
   processing_started_at?: string | null;
+  retelling_level?: string | null;
 };
+
+// Reading levels offered for a retelling (limits and rules live on the processing server)
+const RETELLING_LEVELS = [
+  { id: 'A1', label: 'Beginner' },
+  { id: 'A2', label: 'Elementary' },
+  { id: 'B1', label: 'Intermediate' },
+  { id: 'B2', label: 'Upper-intermediate' },
+] as const;
+const RETELLING_LEVEL_KEY = 'balaka_retelling_level';
+const DEFAULT_RETELLING_LEVEL = 'B1';
+
+function savedRetellingLevel(): string {
+  try {
+    const saved = localStorage.getItem(RETELLING_LEVEL_KEY);
+    return RETELLING_LEVELS.some((l) => l.id === saved) ? (saved as string) : DEFAULT_RETELLING_LEVEL;
+  } catch {
+    return DEFAULT_RETELLING_LEVEL;
+  }
+}
 
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
 const BOOK_LIST_COLUMNS =
-  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, parts_reused, processing_started_at";
+  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, parts_reused, processing_started_at, retelling_level";
 
 // Status line of a book being processed: queue, start, then "Part 12 of 40 · about 3 min left".
 // The estimate uses the real speed so far (parts are processed several at a time on the server);
@@ -258,20 +278,39 @@ export default function AccountPage() {
     );
   };
 
-  const handleCreateRetelling = async (bookId: string) => {
+  // Book whose card shows the level choice instead of its buttons
+  const [levelPickerFor, setLevelPickerFor] = useState<string | null>(null);
+  const [pickerDefault, setPickerDefault] = useState<string>(DEFAULT_RETELLING_LEVEL);
+
+  const openLevelPicker = (bookId: string) => {
+    setPickerDefault(savedRetellingLevel());
+    setLevelPickerFor(bookId);
+  };
+
+  const chooseLevel = (bookId: string, level: string) => {
+    try {
+      localStorage.setItem(RETELLING_LEVEL_KEY, level);
+    } catch {
+      // Private mode etc.: the level just isn't remembered
+    }
+    setLevelPickerFor(null);
+    handleCreateRetelling(bookId, level);
+  };
+
+  const handleCreateRetelling = async (bookId: string, level: string) => {
     if (!userId) return;
 
     // "Starting…" until the server answers (then the card shows the queue or the parts)
     setBooks(prevBooks =>
       prevBooks.map(book =>
         book.id === bookId
-          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null, parts_reused: null }
+          ? { ...book, status: 'processing' as const, processing_started_at: new Date().toISOString(), parts_total: null, parts_done: null, parts_reused: null, retelling_level: level }
           : book
       )
     );
 
     try {
-      const response = await callProcessingApi('retell', bookId);
+      const response = await callProcessingApi('retell', bookId, { level });
 
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
@@ -287,8 +326,8 @@ export default function AccountPage() {
     }
   };
 
-  const handleRetry = async (bookId: string) => {
-    await handleCreateRetelling(bookId);
+  const handleRetry = async (bookId: string, level?: string | null) => {
+    await handleCreateRetelling(bookId, level || savedRetellingLevel());
   };
 
   const handleRetryExtraction = async (bookId: string) => {
@@ -860,13 +899,42 @@ const handleReadOriginal = async (bookId: string) => {
                           book.type === 'retelling' ? 'bg-[#173f35] text-white' : 'bg-white/80 text-[#57534e]'
                         }`}
                       >
-                        {book.type === 'retelling' ? 'Retelling' : 'Original'}
+                        {book.type === 'retelling' ? `Retelling${book.retelling_level ? ` · ${book.retelling_level}` : ''}` : 'Original'}
                       </span>
                     </div>
                     <div className="mt-2 flex flex-col flex-1">
   <p className="text-sm font-medium leading-snug text-[#1a1a1a] line-clamp-2">{book.title}</p>
   <p className="mt-0.5 text-xs text-[#a8a29e]">{formatDate(book.created_at)}</p>
   <div className="mt-auto pt-2 flex flex-col gap-1">
+                      {levelPickerFor === book.id ? (
+                        <div className="flex flex-col gap-1">
+                          <span className="text-xs font-medium text-[#1a1a1a]">Your reading level</span>
+                          <div className="grid grid-cols-2 gap-1">
+                            {RETELLING_LEVELS.map((level) => (
+                              <button
+                                key={level.id}
+                                onClick={() => chooseLevel(book.id, level.id)}
+                                title={level.label}
+                                className={`rounded px-2 py-1.5 text-left transition-opacity hover:opacity-80 ${
+                                  level.id === pickerDefault
+                                    ? 'bg-[#173f35] text-white'
+                                    : 'border border-[#2c2c2c] text-[#2c2c2c]'
+                                }`}
+                              >
+                                <span className="block text-xs font-semibold">{level.id}</span>
+                                <span className="block text-[10px] leading-tight opacity-80 truncate">{level.label}</span>
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            onClick={() => setLevelPickerFor(null)}
+                            className="text-[10px] text-[#78716c] hover:underline text-left"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                      <>
                       {book.status === 'pending' && (
                         <div className="flex flex-col gap-1">
                           <button
@@ -876,7 +944,7 @@ const handleReadOriginal = async (bookId: string) => {
                             Read original
                           </button>
                           <button
-                            onClick={() => handleCreateRetelling(book.id)}
+                            onClick={() => openLevelPicker(book.id)}
                             className="rounded border border-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-[#2c2c2c] transition-opacity hover:opacity-70 w-full"
                           >
                             Create retelling
@@ -913,12 +981,14 @@ const handleReadOriginal = async (bookId: string) => {
                           ) : book.type === 'original' ? (
                             <>
                               <button onClick={() => handleReadOriginal(book.id)} className="rounded bg-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Read original</button>
-                              <button onClick={() => handleCreateRetelling(book.id)} className="rounded border border-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-[#2c2c2c] transition-opacity hover:opacity-70 w-full">Create retelling</button>
+                              <button onClick={() => openLevelPicker(book.id)} className="rounded border border-[#2c2c2c] px-3 py-1.5 text-xs font-medium text-[#2c2c2c] transition-opacity hover:opacity-70 w-full">Create retelling</button>
                             </>
                           ) : (
-                            <button onClick={() => handleRetry(book.id)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry</button>
+                            <button onClick={() => handleRetry(book.id, book.retelling_level)} className="rounded bg-[#dc2626] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 w-full">Retry</button>
                           )}
                         </div>
+                      )}
+                      </>
                       )}
                       <button onClick={() => handleDeleteBook(book.id, book.title)} className="cursor-pointer text-[10px] text-[#dc2626] hover:text-[#b91c1c] hover:underline transition-colors text-left mt-1">Delete</button>
                     </div>

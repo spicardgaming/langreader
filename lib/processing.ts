@@ -4,7 +4,9 @@ const PROCESSING_API_URL = process.env.NEXT_PUBLIC_PROCESSING_API_URL;
 
 export async function callProcessingApi(
   endpoint: "retell" | "format" | "extract",
-  bookId: string
+  bookId: string,
+  // Extra request fields, e.g. { level: "A2" } for a retelling
+  extra: Record<string, string> = {}
 ): Promise<Response> {
   const {
     data: { session },
@@ -20,6 +22,6 @@ export async function callProcessingApi(
       "Content-Type": "application/json",
       Authorization: `Bearer ${session.access_token}`,
     },
-    body: JSON.stringify({ bookId }),
+    body: JSON.stringify({ ...extra, bookId }),
   });
 }
