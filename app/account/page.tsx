@@ -9,6 +9,8 @@ import AccountTabs from "@/app/components/AccountTabs";
 type Book = {
   id: string;
   title: string;
+  author?: string | null;
+  language?: string | null;
   status: "pending" | "extracting" | "processing" | "done" | "error";
   type: "original" | "retelling";
   created_at: string;
@@ -45,7 +47,7 @@ function savedRetellingLevel(): string {
 // Columns for the books list. Never select the book text here: it can be megabytes per book.
 // has_text is a generated column in Supabase (true when original_text is not empty).
 const BOOK_LIST_COLUMNS =
-  "id, title, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, parts_reused, processing_started_at, retelling_level";
+  "id, title, author, language, status, type, created_at, progress, source_path, has_text, error_message, parts_total, parts_done, parts_reused, processing_started_at, retelling_level";
 
 // Status line of a book being processed: queue, start, then "Part 12 of 40 · about 3 min left".
 // The estimate uses the real speed so far (parts are processed several at a time on the server);
@@ -636,16 +638,16 @@ const handleReadOriginal = async (bookId: string) => {
     );
   }
 
-  const COVER_COLORS = [
-    'bg-[#b5c9e2]',
-    'bg-[#e2b5b5]',
-    'bg-[#b5e2c9]',
-    'bg-[#e2d5b5]',
-    'bg-[#c9b5e2]',
-    'bg-[#e2c9b5]',
-    'bg-[#b5e2e2]',
-    'bg-[#d5e2b5]',
-  ];
+  // Cover text: file-name style titles ("El_anacronopete_-_de") read as words
+  const coverTitle = (title: string) => title.replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // Same dark tones as the library covers on the home page (light text is readable on all of them)
+  const COVER_TONES = ['#957c3e', '#914f3f', '#59747b', '#304b3e', '#5b4b7a', '#3d6b63'];
+  const coverTone = (key: string) => {
+    let hash = 0;
+    for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return COVER_TONES[hash % COVER_TONES.length];
+  };
 
   return (
 
@@ -849,10 +851,11 @@ const handleReadOriginal = async (bookId: string) => {
                 className="flex items-center gap-4 rounded-lg border border-[#e7e5e4] bg-white p-4 transition-colors hover:bg-[#f9f9f9]"
               >
                 <div
-                  className={`flex h-24 w-16 shrink-0 items-center justify-center rounded p-1.5 text-center ${COVER_COLORS[continueBook.coverKey.charCodeAt(0) % COVER_COLORS.length]}`}
+                  className="flex h-24 w-16 shrink-0 items-center rounded p-1.5 text-left shadow-sm"
+                  style={{ background: coverTone(continueBook.coverKey) }}
                 >
-                  <span className="line-clamp-4 text-[10px] font-medium leading-snug text-[#78716c]">
-                    {continueBook.title}
+                  <span className="line-clamp-5 w-full font-serif text-[10px] leading-tight text-[#faf6e9] [overflow-wrap:anywhere]">
+                    {coverTitle(continueBook.title)}
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
@@ -889,18 +892,31 @@ const handleReadOriginal = async (bookId: string) => {
               <div className="grid gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                 {books.map((book) => (
                   <div key={book.id} className="flex flex-col h-full">
-                    <div className={`relative aspect-[2/3] w-full overflow-hidden rounded-lg flex flex-col items-center justify-center p-3 text-center ${COVER_COLORS[book.id.charCodeAt(0) % COVER_COLORS.length]} ${book.status === 'done' ? 'cursor-pointer' : ''}`}
-                    onClick={() => book.status === 'done' && router.push(`/account/reader/${book.id}`)}>
-
-                      <span className="text-xs font-medium text-[#78716c] leading-snug">{book.title}</span>
+                    {/* Cover in the style of the home page library: author at the top, title in the middle,
+                        type badge at the bottom. @container: text sizes follow the card width (2 to 5 columns). */}
+                    <div
+                      lang={book.language || undefined}
+                      style={{ background: coverTone(book.id) }}
+                      className={`@container relative aspect-[2/3] w-full overflow-hidden rounded-lg text-left text-[#faf6e9] shadow-[0_10px_20px_rgba(34,39,35,0.13)] before:pointer-events-none before:absolute before:inset-0 before:bg-[linear-gradient(120deg,rgba(255,255,255,0.13),transparent_50%)] ${book.status === 'done' ? 'cursor-pointer' : ''}`}
+                      onClick={() => book.status === 'done' && router.push(`/account/reader/${book.id}`)}
+                    >
+                      {/* Inner layer: cqw units here measure the card above (a container can't size itself) */}
+                      <div className="absolute inset-0 flex flex-col justify-between p-[9cqw]">
+                      <span className="relative line-clamp-2 min-h-[1em] text-[length:max(8px,5.5cqw)] uppercase tracking-[0.13em] opacity-85">
+                        {book.author || ''}
+                      </span>
+                      <span className="relative line-clamp-5 w-full font-serif text-[length:max(14px,12cqw)] leading-[1.15] hyphens-auto [overflow-wrap:anywhere]">
+                        {coverTitle(book.title)}
+                      </span>
                       {/* Book type badge, large enough to tell a retelling from the original at a glance */}
                       <span
-                        className={`mt-2 rounded px-2 py-0.5 text-sm font-medium ${
-                          book.type === 'retelling' ? 'bg-[#173f35] text-white' : 'bg-white/80 text-[#57534e]'
+                        className={`relative self-start rounded px-2 py-0.5 text-[length:max(11px,7.5cqw)] font-medium ${
+                          book.type === 'retelling' ? 'bg-[#faf6e9] text-[#173f35]' : 'border border-[#faf6e9]/70 text-[#faf6e9]'
                         }`}
                       >
                         {book.type === 'retelling' ? `Retelling${book.retelling_level ? ` · ${book.retelling_level}` : ''}` : 'Original'}
                       </span>
+                      </div>
                     </div>
                     <div className="mt-2 flex flex-col flex-1">
   <p className="text-sm font-medium leading-snug text-[#1a1a1a] line-clamp-2">{book.title}</p>

@@ -13,6 +13,9 @@ function billingDetails(subscription: Stripe.Subscription) {
   return {
     subscription_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
     subscription_interval: item?.price?.recurring?.interval ?? null, // "month" | "year"
+    // "active", "past_due" (a renewal payment failed, Stripe retries), "unpaid", … — the account page
+    // shows a "payment failed" warning for past_due / unpaid
+    subscription_status: subscription.status ?? null,
   };
 }
 
@@ -230,6 +233,7 @@ export async function POST(request: NextRequest) {
               subscription_interval: null,
               subscription_next_interval: null,
               subscription_next_change_at: null,
+              subscription_status: null,
               card_brand: null,
               card_last4: null,
               card_exp: null,

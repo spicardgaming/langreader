@@ -18,10 +18,14 @@ type Profile = {
   card_last4: string | null;
   card_exp: string | null;
   payment_email: string | null;
+  subscription_status: string | null;
 };
 
+// Stripe statuses that mean the last payment failed and Stripe is retrying it
+const PAYMENT_FAILED_STATUSES = ["past_due", "unpaid"];
+
 const PROFILE_COLUMNS =
-  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, subscription_next_interval, subscription_next_change_at, card_brand, card_last4, card_exp, payment_email";
+  "plan, subscription_cancel_at, subscription_period_end, subscription_interval, subscription_next_interval, subscription_next_change_at, card_brand, card_last4, card_exp, payment_email, subscription_status";
 
 const CARD_BRANDS: Record<string, string> = {
   visa: "Visa",
@@ -133,10 +137,14 @@ export default function ProfilePage() {
     init();
   }, [router, loadProfile]);
 
-  // Opens the Stripe billing page: card update, plan switch or invoices
-  const openPortal = async (flow?: "payment_method_update" | "subscription_update") => {
+  // Opens the Stripe billing page: card update, plan switch or invoices.
+  // newTab: the tab is opened right on the click (browsers block tabs opened after a server reply)
+  // and gets the Stripe address when it arrives.
+  const openPortal = async (flow?: "payment_method_update" | "subscription_update", newTab = false) => {
     setBusy("portal");
     setMessage(null);
+    const tab = newTab ? window.open("", "_blank") : null;
+    if (tab) tab.opener = null;
     try {
       const response = await fetch("/api/stripe/portal", {
         method: "POST",
@@ -145,11 +153,18 @@ export default function ProfilePage() {
       });
       const data = await response.json();
       if (data.url) {
-        window.location.href = data.url;
+        if (tab) {
+          tab.location.href = data.url;
+          setBusy(null);
+        } else {
+          window.location.href = data.url;
+        }
         return;
       }
+      tab?.close();
       setMessage({ type: "error", text: data.error || "Could not open billing settings. Please try again." });
     } catch {
+      tab?.close();
       setMessage({ type: "error", text: "Could not reach the server. Check your connection and try again." });
     }
     setBusy(null);
@@ -273,6 +288,25 @@ export default function ProfilePage() {
               {isPro ? "Welcome to Pro! Your subscription is active." : "Thank you! Your payment is being confirmed, this takes a few seconds."}
             </div>
           )}
+          {isPro && PAYMENT_FAILED_STATUSES.includes(profile?.subscription_status ?? "") && (
+            <div
+              role="alert"
+              className="flex flex-col gap-3 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-sm text-[#991b1b] sm:flex-row sm:items-center sm:justify-between"
+            >
+              <span>
+                <strong className="font-semibold">Your last payment failed.</strong> We will try again automatically.
+                Update your card to keep Pro: if all attempts fail, the subscription ends.
+              </span>
+              <button
+                type="button"
+                onClick={() => openPortal("payment_method_update", true)}
+                disabled={busy !== null}
+                className="shrink-0 rounded bg-[#991b1b] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
+              >
+                Update card
+              </button>
+            </div>
+          )}
           {message && (
             <div
               className={`rounded-lg border px-4 py-3 text-sm ${
@@ -382,7 +416,7 @@ export default function ProfilePage() {
                   <p className="text-sm font-medium text-[#1a1a1a]">Payment information</p>
                   <button
                     type="button"
-                    onClick={() => openPortal("payment_method_update")}
+                    onClick={() => openPortal("payment_method_update", true)}
                     disabled={busy !== null}
                     className={linkButton}
                   >
@@ -414,7 +448,7 @@ export default function ProfilePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => openPortal()}
+                  onClick={() => openPortal(undefined, true)}
                   disabled={busy !== null}
                   className={`mt-4 ${linkButton}`}
                 >
