@@ -5,6 +5,30 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { callProcessingApi } from "@/lib/processing";
 
+// Same file types as the user upload on /account; the processing server reads the text
+const ACCEPTED_EXTENSIONS = [".txt", ".epub", ".pdf"];
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const CONTENT_TYPES: Record<string, string> = {
+  txt: "text/plain",
+  epub: "application/epub+zip",
+  pdf: "application/pdf",
+};
+const RETELLING_LEVELS = ["A1", "A2", "B1", "B2"] as const;
+
+function fileExtension(name: string): string {
+  return name.toLowerCase().split(".").pop() || "";
+}
+
+function isAcceptedFile(file: File): boolean {
+  return ACCEPTED_EXTENSIONS.includes("." + fileExtension(file.name));
+}
+
+// Reads { error } from a processing server reply, if there is one
+async function serverError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => ({}));
+  return typeof body.error === "string" ? body.error : `server answered ${response.status}`;
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -16,8 +40,8 @@ export default function AdminPage() {
   const [tagline, setTagline] = useState("");
   const [language, setLanguage] = useState("en");
   const [type, setType] = useState<"original" | "retelling">("original");
+  const [level, setLevel] = useState<string>("B1");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [fileContent, setFileContent] = useState<string>("");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -58,16 +82,18 @@ export default function AdminPage() {
   };
 
   const handleFileSelect = (file: File) => {
-    setSelectedFile(file);
-    
-    if (file.name.endsWith('.txt')) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const content = e.target?.result as string;
-        setFileContent(content);
-      };
-      reader.readAsText(file);
+    setUploadMessage(null);
+    if (!isAcceptedFile(file)) {
+      setSelectedFile(null);
+      setUploadMessage("Supported formats: .txt, .epub, .pdf");
+      return;
     }
+    if (file.size > MAX_FILE_BYTES) {
+      setSelectedFile(null);
+      setUploadMessage("This file is larger than 20 MB.");
+      return;
+    }
+    setSelectedFile(file);
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,22 +122,34 @@ export default function AdminPage() {
     setIsDragging(false);
     
     const file = e.dataTransfer.files?.[0];
-    if (file && file.name.endsWith('.txt')) {
+    if (file) {
       handleFileSelect(file);
     }
   };
 
+  const resetForm = () => {
+    setCoverFile(null);
+    setCoverPreview(null);
+    setTitle('');
+    setAuthor('');
+    setTagline('');
+    setLanguage('en');
+    setType('original');
+    setSelectedFile(null);
+  };
+
+  // 1) book row, 2) file to storage, 3) the server reads the text, 4) "Read original" or retelling.
+  // Steps 3–4 run on the processing server, the same way as a user's upload on /account.
   const handleUpload = async () => {
     setUploadMessage(null);
 
     if (!title.trim()) {
       setUploadMessage("Please enter a book title");
-
       return;
     }
 
-    if (!selectedFile || !fileContent) {
-      setUploadMessage("Please select a .txt file");
+    if (!selectedFile) {
+      setUploadMessage("Please select a .txt, .epub or .pdf file");
       return;
     }
 
@@ -119,131 +157,93 @@ export default function AdminPage() {
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      
+
       if (!session) {
         router.push('/auth');
         return;
       }
 
-      // Calculate text hash for duplicate detection
-      const textHash = btoa(encodeURIComponent(fileContent.slice(0, 200))).slice(0, 50) + fileContent.length;
+      // Upload cover image if selected
+      let coverUrl = '';
+      if (coverFile) {
+        const coverExt = coverFile.name.split('.').pop();
+        const coverName = `${Date.now()}.${coverExt}`;
+        const { error: coverError } = await supabase.storage
+          .from('covers')
+          .upload(coverName, coverFile, { contentType: coverFile.type });
+        if (!coverError) {
+          const { data: urlData } = supabase.storage.from('covers').getPublicUrl(coverName);
+          coverUrl = urlData.publicUrl;
+        }
+      }
 
-        // Upload cover image if selected
-let coverUrl = '';
-if (coverFile) {
-  const fileExt = coverFile.name.split('.').pop();
-  const fileName = `${Date.now()}.${fileExt}`;
-  const { error: uploadError } = await supabase.storage
-    .from('covers')
-    .upload(fileName, coverFile, { contentType: coverFile.type });
-  if (!uploadError) {
-    const { data: urlData } = supabase.storage
-      .from('covers')
-      .getPublicUrl(fileName);
-    coverUrl = urlData.publicUrl;
-  }
-}
+      const { data: bookData, error: insertError } = await supabase
+        .from('books')
+        .insert({
+          user_id: session.user.id,
+          title: title.trim(),
+          author: author.trim() || null,
+          tagline: tagline.trim() || null,
+          original_text: '',
+          retelling_text: '',
+          text_hash: '',
+          type: 'original',
+          status: 'extracting',
+          language: language,
+          cover_url: coverUrl,
+        })
+        .select('id')
+        .single();
+
+      if (insertError || !bookData) {
+        console.error('Error saving book:', insertError);
+        setUploadMessage('Error uploading book');
+        return;
+      }
+
+      const ext = fileExtension(selectedFile.name);
+      const sourcePath = `${session.user.id}/${bookData.id}.${ext}`;
+      const { error: fileError } = await supabase.storage
+        .from('book-sources')
+        .upload(sourcePath, selectedFile, { contentType: CONTENT_TYPES[ext] });
+
+      if (fileError) {
+        console.error('Error uploading source file:', fileError);
+        await supabase.from('books').update({ status: 'error' }).eq('id', bookData.id);
+        setUploadMessage('Error uploading the file');
+        return;
+      }
+
+      await supabase.from('books').update({ source_path: sourcePath }).eq('id', bookData.id);
+
+      setUploadMessage('Reading the text…');
+      const extractResponse = await callProcessingApi('extract', bookData.id);
+      if (!extractResponse.ok) {
+        setUploadMessage(`Could not read the text: ${await serverError(extractResponse)}`);
+        return;
+      }
 
       if (type === 'original') {
-        // Save as original book with status 'done'
-        const { data: bookData, error } = await supabase
-  .from('books')
-  .insert({
-    user_id: session.user.id,
-    title: title.trim(),
-    author: author.trim() || null,
-    tagline: tagline.trim() || null,
-    original_text: fileContent,
-    retelling_text: '',
-    text_hash: textHash,
-    type: 'original',
-    status: 'pending',
-    language: language,
-    cover_url: coverUrl
-  })
-  .select()
-  .single();
-
-if (error || !bookData) {
-  console.error('Error saving book:', error);
-  setUploadMessage('Error uploading book');
-  setIsUploading(false);
-  return;
-}
-
-const formatResponse = await callProcessingApi('format', bookData.id);
-
-if (!formatResponse.ok) {
-  setUploadMessage('Book uploaded but formatting failed');
-  setIsUploading(false);
-  return;
-}
-
-setUploadMessage('Book uploaded and formatted successfully');
-        setCoverFile(null);
-        setCoverPreview(null);
-        // Clear form
-        setTitle('');
-        setAuthor('');
-        setTagline('');
-        setLanguage('en');
-        setType('original');
-        setSelectedFile(null);
-        setFileContent('');
-        setIsUploading(false);
+        const formatResponse = await callProcessingApi('format', bookData.id);
+        if (!formatResponse.ok) {
+          setUploadMessage(`Book uploaded but formatting failed: ${await serverError(formatResponse)}`);
+          return;
+        }
+        setUploadMessage('Book uploaded and formatted successfully');
       } else {
-        // Save as retelling book with status 'pending'
-        const { data: bookData, error: insertError } = await supabase
-          .from('books')
-          .insert({
-            user_id: session.user.id,
-            title: title.trim(),
-            author: author.trim() || null,
-            tagline: tagline.trim() || null,
-            original_text: fileContent,
-            retelling_text: '',
-            text_hash: textHash,
-            type: 'retelling',
-            status: 'pending',
-            language: language,
-            cover_url: coverUrl
-          })
-          .select()
-          .single();
-
-        if (insertError || !bookData) {
-          console.error('Error saving book:', insertError);
-          setUploadMessage('Error uploading book');
-          setIsUploading(false);
+        const retellResponse = await callProcessingApi('retell', bookData.id, { level });
+        if (!retellResponse.ok) {
+          setUploadMessage(`Book uploaded but retelling failed to start: ${await serverError(retellResponse)}`);
           return;
         }
-
-        // Call /api/retell to generate retelling
-        const response = await callProcessingApi('retell', bookData.id);
-
-        if (!response.ok) {
-          setUploadMessage('Book uploaded but retelling generation failed');
-          setIsUploading(false);
-          return;
-        }
-
-        setUploadMessage('Book uploaded successfully and retelling is being generated');
-        setCoverFile(null);
-        setCoverPreview(null);
-        
-        // Clear form
-        setTitle('');
-        setAuthor('');
-        setTagline('');
-        setLanguage('en');
-        setType('original');
-        setSelectedFile(null);
-        setFileContent('');
-        setIsUploading(false);
+        setUploadMessage(`Book uploaded successfully; the ${level} retelling is being generated`);
       }
+
+      resetForm();
     } catch (error) {
       console.error('Upload error:', error);
       setUploadMessage('Error uploading book');
+    } finally {
       setIsUploading(false);
     }
   };
@@ -388,6 +388,25 @@ setUploadMessage('Book uploaded and formatted successfully');
           </select>
         </div>
 
+        {/* Retelling level (only for retellings) */}
+        {type === 'retelling' && (
+          <div>
+            <label htmlFor="level" className="block text-sm font-medium text-[#1a1a1a] mb-1">
+              Retelling level
+            </label>
+            <select
+              id="level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value)}
+              className="w-full rounded-lg border border-[#e7e5e4] bg-white px-4 py-2 text-sm text-[#1a1a1a]"
+            >
+              {RETELLING_LEVELS.map((id) => (
+                <option key={id} value={id}>{id}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Cover image */}
         <div>
           <label className="block text-sm font-medium text-[#1a1a1a] mb-1">
@@ -428,7 +447,7 @@ setUploadMessage('Book uploaded and formatted successfully');
           <input
             ref={fileInputRef}
             type="file"
-            accept=".txt"
+            accept=".txt,.epub,.pdf"
             onChange={handleFileInputChange}
             className="hidden"
           />
@@ -455,10 +474,10 @@ setUploadMessage('Book uploaded and formatted successfully');
             ) : (
               <>
                 <p className="text-sm leading-relaxed text-[#57534e] sm:text-base">
-                  Drop a .txt file here or click to select
+                  Drop a .txt, .epub or .pdf file here or click to select
                 </p>
                 <p className="mt-2 text-xs text-[#a8a29e]">
-                  Supported format: .txt
+                  Supported formats: .txt, .epub, .pdf (up to 20 MB)
                 </p>
               </>
             )}
@@ -478,7 +497,7 @@ setUploadMessage('Book uploaded and formatted successfully');
         {/* Success/Error message */}
         {uploadMessage && (
           <p className={`text-sm mt-4 ${
-            uploadMessage.includes('successfully') ? 'text-[#047857]' : 'text-[#dc2626]'
+            uploadMessage.includes('successfully') || uploadMessage.startsWith('Reading') ? 'text-[#047857]' : 'text-[#dc2626]'
           }`}>
             {uploadMessage}
           </p>

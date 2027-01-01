@@ -18,4 +18,19 @@ body {
 
 html {
   scrollbar-gutter: stable;
+  /* Stops iPhone/Android from enlarging text on their own after rotating the phone */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Mobile browsers (iPhone/iPad Safari and Chrome, some Android browsers) zoom the page into a form
+   field whose text is smaller than 16px and do not zoom back (seen on "Go to page", the upload form).
+   On touch screens and narrow screens every field uses at least 16px. Written outside Tailwind
+   layers, so it wins over text-xs / text-sm on fields. */
+@media (pointer: coarse), (any-pointer: coarse), (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
