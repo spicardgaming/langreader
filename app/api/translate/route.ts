@@ -33,6 +33,7 @@ type VerbForms = {
 type WordTranslateResponse = {
   translation: string;
   transcription: string;
+  lemma?: string;
   examples: Example[];
   isVerb: boolean;
   verbForms: VerbForms | null;
@@ -92,6 +93,13 @@ function parseWordJsonFromText(
     typeof parsed.isVerb !== "boolean"
   ) {
     throw new Error("Invalid response shape from model");
+  }
+
+  // Base form is optional: an answer without it is still a good translation
+  if (typeof parsed.lemma !== "string" || !parsed.lemma.trim()) {
+    delete parsed.lemma;
+  } else {
+    parsed.lemma = parsed.lemma.trim();
   }
 
   if (expectExamples) {
@@ -274,6 +282,7 @@ First determine whether the word is used as a verb in this context sentence.
 Return ONLY valid JSON (no markdown, no explanation) with exactly these fields:
 - "translation": ${targetLanguage} translation of the word in this context
 - "transcription": IPA phonetic transcription of the ${sourceLanguage} word
+- "lemma": the dictionary (base) form of the word in ${sourceLanguage}, as a learner would look it up: the infinitive for a verb (e.g. "creó" → "crear"), the singular for a noun, the basic form for an adjective; the word itself if it already is the base form
 ${examplesFieldSpec}
 - "isVerb": boolean — true if the word is a verb in this context
 ${verbFormsFieldSpec}
@@ -281,7 +290,7 @@ ${verbFormsFieldSpec}
 Keep "translation" and all other learner-facing explanations in ${targetLanguage}.
 
 Example format:
-{"translation":"...","transcription":"...","examples":${includeExamples ? "[...]" : "[]"},"isVerb":false,"verbForms":null}`;
+{"translation":"...","transcription":"...","lemma":"...","examples":${includeExamples ? "[...]" : "[]"},"isVerb":false,"verbForms":null}`;
 
   const anthropicResponse = await fetch(
     "https://api.anthropic.com/v1/messages",

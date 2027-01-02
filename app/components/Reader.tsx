@@ -38,6 +38,8 @@ type VerbForms = {
 type WordTranslateResult = {
   translation: string;
   transcription: string;
+  // Dictionary form, e.g. "crear" for "creó" (older answers may not have it)
+  lemma?: string;
   examples: Example[];
   isVerb: boolean;
   verbForms: VerbForms | null;
@@ -1064,6 +1066,16 @@ export default function Reader({
               </button>
             )}
           </div>
+          {/* Base form when it differs from the selected word: creó → crear */}
+          {!popup.loading &&
+            !popup.error &&
+            !popup.isPhrase &&
+            popup.wordData?.lemma &&
+            popup.wordData.lemma.toLocaleLowerCase() !== popup.text.trim().toLocaleLowerCase() && (
+              <p className="mt-0.5 text-sm text-[#8a8580]">
+                Base form: <span className="font-semibold text-[#1a1a1a]">{popup.wordData.lemma}</span>
+              </p>
+            )}
           {popup.saveStatus === "error" && popup.saveMessage && (
             <p className="mt-2 text-sm text-red-600">{popup.saveMessage}</p>
           )}
