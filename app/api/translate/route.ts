@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAllowedOrigin, isExtensionOrigin } from "@/lib/security/originGuard";
 import { checkAndIncrementAnonUsage } from "@/lib/security/anonRateLimit";
+import { AI_INPUT_LIMITS, checkDailyAiLimit, dailyLimitResponseBody } from "@/lib/security/aiUsage";
 
 type TranslateRequest = {
   word: string;
@@ -201,6 +202,17 @@ export async function POST(request: NextRequest) {
   }
   if (!isParagraph && typeof context !== "string") {
     return NextResponse.json({ error: "context is required" }, { status: 400 });
+  }
+
+  // Long inputs cost more AI tokens: each field has a maximum length
+  const maxTextLength = isParagraph ? AI_INPUT_LIMITS.paragraph : isPhrase ? AI_INPUT_LIMITS.phrase : AI_INPUT_LIMITS.word;
+  if (word.length > maxTextLength || (!isParagraph && context.length > AI_INPUT_LIMITS.context)) {
+    return NextResponse.json({ error: "This text is too long to translate at once.", code: "TOO_LONG" }, { status: 413 });
+  }
+
+  const dailyLimit = await checkDailyAiLimit(request, isExtensionOrigin(origin));
+  if (!dailyLimit.allowed) {
+    return NextResponse.json(dailyLimitResponseBody(dailyLimit), { status: 429 });
   }
 
   const LANGUAGE_NAMES: Record<string, string> = {

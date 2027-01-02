@@ -58,10 +58,11 @@ export default function AdminPage() {
         return;
       }
 
-      const userEmail = data.session.user.email;
-      const adminEmail = process.env.NEXT_PUBLIC_ADMIN_EMAIL;
+      // Admins are rows in public.admins; is_admin() answers only "am I an admin", so no admin
+      // e-mail has to be shipped to every visitor's browser
+      const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
 
-      if (userEmail !== adminEmail) {
+      if (adminError || isAdmin !== true) {
         setHasAccess(false);
         setLoading(false);
         return;

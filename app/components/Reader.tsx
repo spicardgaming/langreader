@@ -105,6 +105,28 @@ const TRANSLATE_ERROR =
 const PARAGRAPH_TRANSLATIONS_STORAGE_KEY = "paragraph_translations";
 const PARAGRAPH_CACHE_KEY_LENGTH = 50;
 
+// Headers for /api/translate: the session token lets the server count a signed-in reader's
+// daily limit by account (guests are counted by IP)
+async function translateHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
+  } catch {
+    // No session: counted as a guest
+  }
+  return headers;
+}
+
+// An error whose text the reader should see as it is (daily limit, text too long)
+class ReaderMessageError extends Error {}
+
+function translateRequestError(payload: { error?: string; code?: string }, fallback: string): Error {
+  return (payload.code === "DAILY_LIMIT" || payload.code === "TOO_LONG") && payload.error
+    ? new ReaderMessageError(payload.error)
+    : new Error(fallback);
+}
+
 // The length is part of the key: a dialogue block starts like its first line,
 // so the start alone would show the old translation of that single line
 function getParagraphCacheKey(text: string): string {
@@ -681,17 +703,21 @@ export default function Reader({
       loading: true,
     });
 
-    fetch("/api/translate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStorage.getItem('balaka_native_language') || 'ru', learningLanguage: bookLanguage }),    })
+    translateHeaders()
+      .then((headers) =>
+        fetch("/api/translate", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStorage.getItem('balaka_native_language') || 'ru', learningLanguage: bookLanguage }),
+        }),
+      )
       .then(async (res) => {
         const payload = (await res.json()) as
-          | (WordTranslateResult & { error?: string })
-          | (PhraseTranslateResult & { error?: string });
+          | (WordTranslateResult & { error?: string; code?: string })
+          | (PhraseTranslateResult & { error?: string; code?: string });
         if (!res.ok) {
           console.error("Translate request failed:", payload);
-          throw new Error(TRANSLATE_ERROR);
+          throw translateRequestError(payload, TRANSLATE_ERROR);
         }
         return payload;
       })
@@ -717,7 +743,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
             ? {
                 ...prev,
                 loading: false,
-                error: TRANSLATE_ERROR,
+                error: err instanceof ReaderMessageError ? err.message : TRANSLATE_ERROR,
               }
             : prev,
         );
@@ -771,7 +797,7 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
         try {
           const res = await fetch("/api/translate", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: await translateHeaders(),
             body: JSON.stringify({
             word: text,
             context: text,
@@ -784,11 +810,12 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
 
           const payload = (await res.json()) as ParagraphTranslateResult & {
             error?: string;
+            code?: string;
           };
 
           if (!res.ok) {
             console.error("Paragraph translate request failed:", payload);
-            throw new Error(PARAGRAPH_LOAD_ERROR);
+            throw translateRequestError(payload, PARAGRAPH_LOAD_ERROR);
           }
 
           const translation = payload.paragraphTranslation;
@@ -816,7 +843,8 @@ body: JSON.stringify({ word: text, context, isPhrase, nativeLanguage: localStora
           if (paragraphFetchIdRef.current[index] !== fetchId) return;
 
           console.error("Paragraph translate error:", err);
-          const message = PARAGRAPH_LOAD_ERROR;
+          // Daily limit / too long: show the server's words; anything else (timeout, network): generic
+          const message = err instanceof ReaderMessageError ? err.message : PARAGRAPH_LOAD_ERROR;
 
           setParagraphStates((prev) => {
             if (!prev[index]?.open) {

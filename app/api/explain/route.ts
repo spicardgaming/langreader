@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAllowedOrigin, isExtensionOrigin } from "@/lib/security/originGuard";
 import { checkAndIncrementAnonUsage } from "@/lib/security/anonRateLimit";
+import { AI_INPUT_LIMITS, checkDailyAiLimit, dailyLimitResponseBody } from "@/lib/security/aiUsage";
 
 type ExplainRequest = {
   text: string;
@@ -105,6 +106,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "context is required" }, { status: 400 });
   }
 
+  // Long inputs cost more AI tokens: each field has a maximum length
+  if (
+    text.length > AI_INPUT_LIMITS.phrase ||
+    context.length > AI_INPUT_LIMITS.context ||
+    (typeof translation === "string" && translation.length > AI_INPUT_LIMITS.context)
+  ) {
+    return NextResponse.json({ error: "This text is too long to explain at once.", code: "TOO_LONG" }, { status: 413 });
+  }
+
+  const dailyLimit = await checkDailyAiLimit(request, isExtensionOrigin(origin));
+  if (!dailyLimit.allowed) {
+    return NextResponse.json(dailyLimitResponseBody(dailyLimit), { status: 429 });
+  }
+
   const sourceLangName = LANGUAGE_NAMES[sourceLanguage] ?? "English";
   const targetLangName = LANGUAGE_NAMES[targetLanguage] ?? "Russian";
 
@@ -187,4 +202,4 @@ Minimal example when nothing special applies:
       { status: 502 },
     );
   }
-}
+}
